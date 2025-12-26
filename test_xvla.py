@@ -31,10 +31,11 @@ def test_imports():
 
     print("Importing X-VLA components...")
     try:
-        from lerobot.policies.xvla import XVLAConfig, XVLAInference
+        from lerobot.policies.xvla.configuration_xvla import XVLAConfig
+        from lerobot.policies.xvla.modeling_xvla import XVLAPolicy
         from lerobot.policies.factory import make_pre_post_processors
         print("✓ X-VLA import OK")
-        return XVLAConfig, XVLAInference, make_pre_post_processors
+        return XVLAConfig, XVLAPolicy, make_pre_post_processors
     except ImportError as e:
         print(f"✗ Import failed: {e}")
         print("\nMake sure you've installed lerobot with xvla extras:")
@@ -46,7 +47,7 @@ def load_model(checkpoint="lerobot/xvla-base", device="cpu"):
     """Load the X-VLA model checkpoint."""
     print_section(f"Step 2: Loading Model Checkpoint ({checkpoint})")
 
-    from lerobot.policies.xvla import XVLAInference
+    from lerobot.policies.xvla.modeling_xvla import XVLAPolicy
     from lerobot.policies.factory import make_pre_post_processors
 
     print(f"Downloading/loading checkpoint: {checkpoint}")
@@ -55,7 +56,7 @@ def load_model(checkpoint="lerobot/xvla-base", device="cpu"):
     start_time = time.time()
 
     try:
-        model = XVLAInference.from_pretrained(checkpoint)
+        model = XVLAPolicy.from_pretrained(checkpoint)
         model = model.to(device)
         model.eval()
 
@@ -357,7 +358,7 @@ Examples:
 
     try:
         # Step 1: Test imports
-        XVLAConfig, XVLAInference, make_pre_post_processors = test_imports()
+        XVLAConfig, XVLAPolicy, make_pre_post_processors = test_imports()
 
         # Step 2: Load model and create preprocessors
         model, preprocess, postprocess = load_model(args.checkpoint, args.device)

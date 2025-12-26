@@ -48,7 +48,7 @@ This will:
 uv pip install -e .
 
 # Verify installation
-python -c "from lerobot.policies.xvla import XVLAInference; print('✓ X-VLA import OK')"
+python -c "from lerobot.policies.xvla.modeling_xvla import XVLAPolicy; print('✓ X-VLA import OK')"
 
 # (Optional) Pre-download the model (~3GB)
 python -c "from lerobot.policies.xvla import XVLAInference; XVLAInference.from_pretrained('lerobot/xvla-base')"
@@ -67,7 +67,7 @@ python -c "from lerobot.policies.xvla import XVLAInference; XVLAInference.from_p
 Verify X-VLA can be imported:
 
 ```bash
-python -c "from lerobot.policies.xvla import XVLAInference; print('✓ X-VLA import OK')"
+python -c "from lerobot.policies.xvla.modeling_xvla import XVLAPolicy; print('✓ X-VLA import OK')"
 ```
 
 Expected output: `✓ X-VLA import OK`

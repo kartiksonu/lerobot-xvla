@@ -1,3 +1,10 @@
+[build-system]
+requires = ["setuptools>=45", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["test_xvla", "tfrecord_loader"]
+
 [project]
 name        = "xvla-playground"
 version     = "0.1.0"

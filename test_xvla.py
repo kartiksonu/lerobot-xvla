@@ -327,15 +327,18 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     pred_actions = []
     images_pil = []  # Store PIL images for visualization
 
-    for i, (image_tensor, task) in enumerate(zip(episode_data['images'], [episode_data['instruction']] * len(episode_data['images']))):
+    for i, (image_tensor, state_tensor, task) in enumerate(zip(episode_data['images'],
+                                                                 episode_data.get('states', [torch.zeros(7)] * len(episode_data['images'])),
+                                                                 [episode_data['instruction']] * len(episode_data['images']))):
         # Convert tensor to PIL for visualization
         import torchvision.transforms.functional as TF
         img_pil = TF.to_pil_image(image_tensor)
         images_pil.append(img_pil)
 
-        # Prepare observation for inference
+        # Prepare observation for inference (include state!)
         obs = {
             'observation.images.image': image_tensor.unsqueeze(0),
+            'observation.state': state_tensor.unsqueeze(0) if state_tensor.dim() == 1 else state_tensor,
             'task': [task],
         }
 

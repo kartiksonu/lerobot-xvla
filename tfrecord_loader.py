@@ -131,6 +131,7 @@ class BridgeTFRecordDataset:
         """Parse a Bridge episode with sequential steps."""
         feature_description = {
             'steps/observation/image_0': tf.io.FixedLenSequenceFeature([], tf.string, allow_missing=True),
+            'steps/observation/state': tf.io.FixedLenSequenceFeature([7], tf.float32, allow_missing=True),
             'steps/action': tf.io.FixedLenSequenceFeature([7], tf.float32, allow_missing=True),
             'steps/language_instruction': tf.io.FixedLenSequenceFeature([], tf.string, allow_missing=True),
         }
@@ -139,6 +140,7 @@ class BridgeTFRecordDataset:
             example = tf.io.parse_single_example(serialized_example, feature_description)
 
             images_raw = example['steps/observation/image_0']
+            states_raw = example['steps/observation/state']
             actions_raw = example['steps/action']
             instructions = example['steps/language_instruction']
 
@@ -153,11 +155,15 @@ class BridgeTFRecordDataset:
                     img_tensor = img_tensor.permute(2, 0, 1)  # HWC -> CHW
                 images.append(img_tensor)
 
+            # Convert states to tensors
+            states = [torch.from_numpy(state.numpy()).float() for state in states_raw]
+
             # Convert actions to tensors
             actions = [torch.from_numpy(act.numpy()).float() for act in actions_raw]
 
             return {
                 'images': images,
+                'states': states,
                 'actions': actions,
                 'instruction': instruction,
             }

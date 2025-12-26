@@ -2,36 +2,36 @@ Episode: bridge_dataset-train-00000-of-01024
 Instruction: put small spoon from basket to tray
 Number of steps: 28
 
-Mean Position Error: 0.0196
-Mean Rotation Error: 0.0692
+Mean Position Error: 0.0195
+Mean Rotation Error: 0.0690
 Mean Total Error: 0.4735
 
 Per-step errors:
-  Step 1: pos=0.0062, rot=0.0315, total=0.5963
-  Step 2: pos=0.0155, rot=0.1203, total=0.6097
-  Step 3: pos=0.0173, rot=0.0670, total=0.6015
-  Step 4: pos=0.0198, rot=0.0747, total=0.6030
-  Step 5: pos=0.0211, rot=0.0526, total=0.6002
-  Step 6: pos=0.0179, rot=0.0422, total=0.5994
-  Step 7: pos=0.0174, rot=0.0380, total=0.5999
-  Step 8: pos=0.0128, rot=0.0559, total=0.6017
-  Step 9: pos=0.0099, rot=0.0433, total=0.4040
-  Step 10: pos=0.0043, rot=0.0478, total=0.4043
-  Step 11: pos=0.0088, rot=0.0790, total=0.4094
-  Step 12: pos=0.0231, rot=0.0871, total=0.4109
-  Step 13: pos=0.0375, rot=0.0998, total=0.4135
-  Step 14: pos=0.0416, rot=0.0950, total=0.4106
-  Step 15: pos=0.0282, rot=0.0613, total=0.4025
-  Step 16: pos=0.0319, rot=0.0846, total=0.4057
-  Step 17: pos=0.0348, rot=0.1330, total=0.4177
-  Step 18: pos=0.0268, rot=0.1412, total=0.4190
-  Step 19: pos=0.0136, rot=0.0971, total=0.4037
-  Step 20: pos=0.0081, rot=0.0425, total=0.3920
-  Step 21: pos=0.0273, rot=0.0263, total=0.3897
-  Step 22: pos=0.0439, rot=0.1015, total=0.4023
-  Step 23: pos=0.0179, rot=0.0743, total=0.3949
-  Step 24: pos=0.0163, rot=0.0338, total=0.3909
-  Step 25: pos=0.0192, rot=0.0559, total=0.3945
-  Step 26: pos=0.0138, rot=0.0872, total=0.3766
-  Step 27: pos=0.0063, rot=0.0317, total=0.6030
-  Step 28: pos=0.0063, rot=0.0315, total=0.6003
+  Step 1: pos=0.0062, rot=0.0313, total=0.5984
+  Step 2: pos=0.0154, rot=0.1206, total=0.6125
+  Step 3: pos=0.0173, rot=0.0672, total=0.6047
+  Step 4: pos=0.0198, rot=0.0746, total=0.6059
+  Step 5: pos=0.0211, rot=0.0525, total=0.6032
+  Step 6: pos=0.0178, rot=0.0418, total=0.6022
+  Step 7: pos=0.0173, rot=0.0380, total=0.6023
+  Step 8: pos=0.0128, rot=0.0558, total=0.6039
+  Step 9: pos=0.0098, rot=0.0430, total=0.4015
+  Step 10: pos=0.0043, rot=0.0475, total=0.4016
+  Step 11: pos=0.0090, rot=0.0787, total=0.4063
+  Step 12: pos=0.0232, rot=0.0870, total=0.4081
+  Step 13: pos=0.0376, rot=0.0998, total=0.4111
+  Step 14: pos=0.0417, rot=0.0948, total=0.4086
+  Step 15: pos=0.0283, rot=0.0610, total=0.4003
+  Step 16: pos=0.0318, rot=0.0845, total=0.4038
+  Step 17: pos=0.0347, rot=0.1330, total=0.4163
+  Step 18: pos=0.0266, rot=0.1412, total=0.4184
+  Step 19: pos=0.0134, rot=0.0971, total=0.4036
+  Step 20: pos=0.0080, rot=0.0424, total=0.3920
+  Step 21: pos=0.0272, rot=0.0259, total=0.3897
+  Step 22: pos=0.0438, rot=0.1014, total=0.4022
+  Step 23: pos=0.0178, rot=0.0742, total=0.3944
+  Step 24: pos=0.0162, rot=0.0336, total=0.3901
+  Step 25: pos=0.0191, rot=0.0557, total=0.3938
+  Step 26: pos=0.0137, rot=0.0875, total=0.3774
+  Step 27: pos=0.0063, rot=0.0316, total=0.6037
+  Step 28: pos=0.0063, rot=0.0314, total=0.6008

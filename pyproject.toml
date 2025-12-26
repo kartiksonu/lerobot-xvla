@@ -1,0 +1,33 @@
+[project]
+name        = "xvla-playground"
+version     = "0.1.0"
+description = "Minimal reproducible env for X-VLA with uv"
+readme      = "README.md"
+requires-python = ">=3.9,<3.12"
+
+# ----------  core dependencies ----------
+dependencies = [
+    "torch>=2.2.0",
+    "torchvision",
+    "lerobot[xvla] @ git+https://github.com/huggingface/lerobot.git",
+]
+
+# ----------  CUDA 12 wheel index ----------
+[[tool.uv.index]]
+url = "https://download.pytorch.org/whl/cu121"
+explicit = false
+
+# ----------  optional sim / eval extras ----------
+[project.optional-dependencies]
+sim = ["libero-py"]          # MuJoCo + LIBERO benchmarks
+dev = ["pytest", "black", "ruff"]
+
+# ----------  convenient scripts ----------
+[project.scripts]
+test-import = "python -c 'from lerobot.policies.xvla import XVLAInference; print(\"OK\")'"
+download-base = "python -c 'from lerobot.policies.xvla import XVLAInference; XVLAInference.from_pretrained(\"lerobot/xvla-base\")'"
+
+# ----------  tool config ----------
+[tool.uv]
+venv = ".venv"               # keep venv inside repo
+

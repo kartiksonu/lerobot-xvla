@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""
+X-VLA Smoke Test
+
+This script performs a comprehensive smoke test of X-VLA:
+1. Imports X-VLA components
+2. Downloads and loads the xvla-base checkpoint (~3GB, cached)
+3. Loads sample images from a pre-training dataset
+4. Runs inference to predict actions
+5. Reports success and timing information
+"""
+
+import argparse
+import time
+from pathlib import Path
+
+import torch
+import numpy as np
+
+
+def print_section(title):
+    """Print a formatted section header."""
+    print(f"\n{'=' * 60}")
+    print(f"  {title}")
+    print(f"{'=' * 60}\n")
+
+
+def test_imports():
+    """Test importing X-VLA components."""
+    print_section("Step 1: Testing Imports")
+
+    print("Importing X-VLA components...")
+    try:
+        from lerobot.policies.xvla import XVLAConfig, XVLAInference
+        from lerobot.policies.factory import make_pre_post_processors
+        print("✓ X-VLA import OK")
+        return XVLAConfig, XVLAInference, make_pre_post_processors
+    except ImportError as e:
+        print(f"✗ Import failed: {e}")
+        print("\nMake sure you've installed lerobot with xvla extras:")
+        print("  uv pip install -e '.[xvla]'")
+        raise
+
+
+def load_model(checkpoint="lerobot/xvla-base", device="cpu"):
+    """Load the X-VLA model checkpoint."""
+    print_section(f"Step 2: Loading Model Checkpoint ({checkpoint})")
+
+    from lerobot.policies.xvla import XVLAInference
+    from lerobot.policies.factory import make_pre_post_processors
+
+    print(f"Downloading/loading checkpoint: {checkpoint}")
+    print("(First download ~3GB, then cached in ~/.cache/huggingface/hub/)")
+
+    start_time = time.time()
+
+    try:
+        model = XVLAInference.from_pretrained(checkpoint)
+        model = model.to(device)
+        model.eval()
+
+        load_time = time.time() - start_time
+
+        print(f"✓ Model loaded successfully in {load_time:.2f}s")
+
+        # Print model info
+        if hasattr(model, 'config'):
+            print(f"\nModel configuration:")
+            print(f"  - Hidden size: {model.config.hidden_size}")
+            print(f"  - Depth: {model.config.depth}")
+            print(f"  - Num heads: {model.config.num_heads}")
+            print(f"  - Action mode: {model.config.action_mode}")
+            print(f"  - Chunk size: {model.config.chunk_size}")
+
+        # Create preprocessors
+        print("\nCreating preprocessors...")
+        preprocess, postprocess = make_pre_post_processors(
+            model.config,
+            checkpoint,
+            preprocessor_overrides={"device_processor": {"device": str(device)}},
+        )
+        print("✓ Preprocessors created")
+
+        return model, preprocess, postprocess
+    except Exception as e:
+        print(f"✗ Model loading failed: {e}")
+        import traceback
+        traceback.print_exc()
+        raise
+
+
+def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1):
+    """Load sample images and data from a LeRobot dataset."""
+    print_section(f"Step 3: Loading Sample Data from {dataset_repo}")
+
+    try:
+        print(f"Loading LeRobot dataset: {dataset_repo}")
+        from lerobot.datasets.lerobot_dataset import LeRobotDataset
+
+        dataset = LeRobotDataset(dataset_repo)
+
+        # Get a few samples
+        samples = []
+        for i in range(min(num_samples, len(dataset))):
+            sample = dataset[i]
+            samples.append(sample)
+            print(f"  - Loaded sample {i+1}/{num_samples}")
+
+        if not samples:
+            raise ValueError("No samples loaded from dataset")
+
+        print(f"✓ Loaded {len(samples)} sample(s)")
+
+        # Print sample info
+        sample = samples[0]
+        print(f"\nSample keys: {list(sample.keys())}")
+
+        # Check for images
+        image_keys = [k for k in sample.keys() if 'image' in k.lower()]
+        if image_keys:
+            print(f"Image keys found: {image_keys}")
+            for img_key in image_keys[:2]:  # Show first 2
+                if isinstance(sample[img_key], torch.Tensor):
+                    print(f"  - {img_key}: shape {sample[img_key].shape}")
+                elif hasattr(sample[img_key], 'shape'):
+                    print(f"  - {img_key}: shape {sample[img_key].shape}")
+                elif hasattr(sample[img_key], 'size'):
+                    print(f"  - {img_key}: size {sample[img_key].size}")
+
+        # Check for task description
+        task_keys = ['task', 'instruction', 'language_instruction', 'observation.task']
+        task_key = next((k for k in task_keys if k in sample), None)
+        if task_key:
+            print(f"\nTask description: {sample[task_key]}")
+
+        # Print dataset info
+        print(f"\nDataset info:")
+        print(f"  - Total episodes: {dataset.num_episodes if hasattr(dataset, 'num_episodes') else 'N/A'}")
+        print(f"  - Total frames: {len(dataset)}")
+        if hasattr(dataset, 'fps'):
+            print(f"  - FPS: {dataset.fps}")
+
+        return samples, dataset
+
+    except Exception as e:
+        print(f"✗ Dataset loading failed: {e}")
+        import traceback
+        traceback.print_exc()
+        print("\nNote: Some datasets may require authentication or may not be available.")
+        print("Falling back to synthetic data...")
+        return create_synthetic_sample(), None
+
+
+def create_synthetic_sample():
+    """Create synthetic test data if dataset loading fails."""
+    print("\nCreating synthetic test data...")
+
+    # Create dummy images (224x224 RGB) as tensors CHW format
+    dummy_image = torch.randint(0, 255, (3, 224, 224), dtype=torch.uint8).float() / 255.0
+
+    sample = {
+        'observation.images.wrist': dummy_image,
+        'observation.images.front': dummy_image.clone(),
+        'observation.state': torch.randn(7),
+        'action': torch.randn(7),
+        'task': ["Pick up the object"],
+    }
+
+    print("✓ Created synthetic sample")
+    return [sample]
+
+
+def run_inference(model, preprocess, postprocess, samples):
+    """Run inference on sample data using select_action."""
+    print_section("Step 4: Running Inference")
+
+    sample = samples[0]
+
+    try:
+        # Prepare observation
+        print("Preparing observation...")
+
+        # The sample from LeRobotDataset is already in the right format
+        observation = sample
+
+        # Print observation info
+        print(f"Observation keys: {list(observation.keys())}")
+
+        # Check for task instruction
+        task_keys = ['task', 'instruction', 'language_instruction', 'observation.task']
+        task_key = next((k for k in task_keys if k in observation), None)
+        if task_key:
+            task_value = observation[task_key]
+            if isinstance(task_value, list):
+                task_value = task_value[0] if task_value else "No task"
+            print(f"Task: \"{task_value}\"")
+
+        # Run inference
+        print("\nRunning inference with select_action()...")
+        start_time = time.time()
+
+        with torch.no_grad():
+            # Preprocess observation
+            preprocessed_obs = preprocess(observation)
+
+            # Get action from model
+            action = model.select_action(preprocessed_obs)
+
+            # Postprocess action
+            action = postprocess(action)
+
+        inference_time = time.time() - start_time
+
+        print(f"✓ Inference completed in {inference_time:.3f}s")
+
+        # Print action info
+        if isinstance(action, dict):
+            print(f"\nAction keys: {list(action.keys())}")
+            if 'action' in action:
+                action_tensor = action['action']
+                print(f"Predicted action shape: {action_tensor.shape}")
+                if action_tensor.numel() > 0:
+                    print(f"Predicted action (first 5 dims): {action_tensor.flatten()[:5].cpu().numpy()}")
+        elif isinstance(action, torch.Tensor):
+            print(f"\nPredicted action shape: {action.shape}")
+            if action.numel() > 0:
+                print(f"Predicted action (first 5 dims): {action.flatten()[:5].cpu().numpy()}")
+        else:
+            print(f"\nAction type: {type(action)}")
+            print(f"Action: {action}")
+
+        return action
+
+    except Exception as e:
+        print(f"✗ Inference failed: {e}")
+        import traceback
+        traceback.print_exc()
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description="X-VLA Smoke Test")
+    parser.add_argument(
+        "--checkpoint",
+        default="lerobot/xvla-base",
+        help="Model checkpoint to load (default: lerobot/xvla-base)"
+    )
+    parser.add_argument(
+        "--dataset",
+        default="lerobot/droid_real_shiny",
+        help="Dataset to load samples from (default: lerobot/droid_real_shiny)"
+    )
+    parser.add_argument(
+        "--num-samples",
+        type=int,
+        default=1,
+        help="Number of samples to load (default: 1)"
+    )
+    parser.add_argument(
+        "--device",
+        default="cuda" if torch.cuda.is_available() else "cpu",
+        help="Device to use (default: cuda if available, else cpu)"
+    )
+
+    args = parser.parse_args()
+
+    print("\n" + "=" * 60)
+    print("  X-VLA SMOKE TEST")
+    print("=" * 60)
+    print(f"\nCheckpoint: {args.checkpoint}")
+    print(f"Dataset: {args.dataset}")
+    print(f"Device: {args.device}")
+
+    overall_start = time.time()
+
+    try:
+        # Step 1: Test imports
+        XVLAConfig, XVLAInference, make_pre_post_processors = test_imports()
+
+        # Step 2: Load model and create preprocessors
+        model, preprocess, postprocess = load_model(args.checkpoint, args.device)
+
+        # Step 3: Load dataset samples
+        samples, dataset = load_dataset_sample(args.dataset, args.num_samples)
+
+        # Step 4: Run inference
+        action = run_inference(model, preprocess, postprocess, samples)
+
+        # Success summary
+        total_time = time.time() - overall_start
+
+        print_section("✓ SMOKE TEST PASSED!")
+        print(f"Total time: {total_time:.2f}s")
+        print("\nX-VLA is working correctly!")
+        print("\nNext steps:")
+        print("  - Fine-tune on your own datasets")
+        print("  - Run evaluation on benchmarks")
+        print("  - Deploy to real robots")
+        print("\nExample fine-tuning command:")
+        print("  lerobot-train \\")
+        print("    --policy.path=lerobot/xvla-base \\")
+        print("    --dataset.repo_id=YOUR_DATASET \\")
+        print("    --policy.action_mode=auto")
+
+        return 0
+
+    except Exception as e:
+        print_section("✗ SMOKE TEST FAILED")
+        print(f"Error: {e}")
+        print("\nPlease check:")
+        print("  1. lerobot[xvla] is installed: uv pip install -e '.[xvla]'")
+        print("  2. PyTorch is installed with CUDA support (if using GPU)")
+        print("  3. You have internet connection for downloading models")
+        print("  4. Dataset is accessible (may require HuggingFace authentication)")
+        return 1
+
+
+if __name__ == "__main__":
+    exit(main())

@@ -44,17 +44,43 @@ This project installs:
 
 - `pyproject.toml` - Project configuration and dependencies
 - `setup.sh` - Automated setup script
+- `test_xvla.py` - Comprehensive smoke test for X-VLA
 - `.venv/` - Virtual environment (created automatically)
 
 ## Testing the Installation
 
-After installation, verify that X-VLA can be imported:
+### Quick Import Test
+
+Verify that X-VLA can be imported:
 
 ```bash
 uv run test-import
 ```
 
-You should see "OK" if the installation was successful.
+You should see "✓ X-VLA import OK" if the installation was successful.
+
+### Comprehensive Smoke Test
+
+Run the full smoke test that loads the model, downloads sample data, and runs inference:
+
+```bash
+uv run smoke-test
+```
+
+Or with custom options:
+
+```bash
+python test_xvla.py --checkpoint lerobot/xvla-base --dataset lerobot/droid_real_shiny
+```
+
+The smoke test will:
+1. Import X-VLA components
+2. Download and load the xvla-base checkpoint (~3GB)
+3. Load sample images from a pre-training dataset
+4. Run inference to predict actions
+5. Report timing and success information
+
+You should see output within 30 seconds (after initial download).
 
 ## Optional Dependencies
 

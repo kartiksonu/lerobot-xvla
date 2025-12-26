@@ -9,7 +9,7 @@ Minimal reproducible environment for testing [X-VLA](https://huggingface.co/docs
 ./setup.sh
 
 # 2. Run smoke test with inference
-uv run smoke-test
+python test_xvla.py
 
 # 3. Or test with Bridge dataset (requires TensorFlow)
 uv pip install -e ".[tfrecord]"
@@ -48,10 +48,10 @@ This will:
 uv pip install -e .
 
 # Verify installation
-uv run test-import
+python -c "from lerobot.policies.xvla import XVLAInference; print('✓ X-VLA import OK')"
 
 # (Optional) Pre-download the model (~3GB)
-uv run download-base
+python -c "from lerobot.policies.xvla import XVLAInference; XVLAInference.from_pretrained('lerobot/xvla-base')"
 ```
 
 ## What Gets Installed?
@@ -67,7 +67,7 @@ uv run download-base
 Verify X-VLA can be imported:
 
 ```bash
-uv run test-import
+python -c "from lerobot.policies.xvla import XVLAInference; print('✓ X-VLA import OK')"
 ```
 
 Expected output: `✓ X-VLA import OK`
@@ -77,7 +77,7 @@ Expected output: `✓ X-VLA import OK`
 Runs complete inference pipeline:
 
 ```bash
-uv run smoke-test
+python test_xvla.py
 ```
 
 This will:
@@ -160,23 +160,21 @@ uv pip install -e ".[dev]"
 uv pip install -e ".[tfrecord]"
 ```
 
-## 📊 Available Commands
-
-Defined in `pyproject.toml`:
+## 📊 Quick Commands
 
 | Command | Description |
 |---------|-------------|
-| `uv run test-import` | Quick import test |
-| `uv run download-base` | Pre-download xvla-base model |
-| `uv run smoke-test` | Full inference smoke test |
+| `python -c "from lerobot.policies.xvla import XVLAInference; print('✓ OK')"` | Quick import test |
+| `python test_xvla.py` | Full inference smoke test |
+| `python test_xvla.py --help` | See all options |
 
 ## 🎯 Example Workflows
 
 ### Workflow 1: Quick Validation
 ```bash
 ./setup.sh
-uv run test-import
-uv run smoke-test
+python -c "from lerobot.policies.xvla import XVLAInference; print('✓ OK')"
+python test_xvla.py
 ```
 
 ### Workflow 2: Test with Bridge Dataset
@@ -189,7 +187,6 @@ python test_xvla.py --tfrecord https://rail.eecs.berkeley.edu/datasets/bridge_re
 ### Workflow 3: GPU Inference
 ```bash
 ./setup.sh
-uv run download-base  # Pre-download to save time
 python test_xvla.py --device cuda --num-samples 10
 ```
 

@@ -24,12 +24,6 @@ dev = ["pytest", "black", "ruff"]
 tfrecord = ["tensorflow>=2.10.0"]  # TFRecord support for Bridge dataset
 
 # ----------  convenient scripts ----------
-[project.scripts]
-test-import = "python -c 'from lerobot.policies.xvla import XVLAInference; print(\"✓ X-VLA import OK\")'"
-download-base = "python -c 'from lerobot.policies.xvla import XVLAInference; print(\"Downloading xvla-base...\"); XVLAInference.from_pretrained(\"lerobot/xvla-base\"); print(\"✓ Model cached successfully\")'"
-smoke-test = "python test_xvla.py"
-
-# ----------  tool config ----------
-[tool.uv]
-venv = ".venv"               # keep venv inside repo
+# Note: Use these via: uv run <script-name>
+# Or run directly: python test_xvla.py
 

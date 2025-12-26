@@ -6,12 +6,10 @@ This module provides utilities to load Bridge dataset from TFRecord format
 and convert it to a format compatible with LeRobot X-VLA models.
 """
 
+from pathlib import Path
+
 import tensorflow as tf
 import torch
-import numpy as np
-from pathlib import Path
-from typing import Dict, List, Optional, Union
-from PIL import Image
 
 
 class BridgeTFRecordDataset:
@@ -25,7 +23,7 @@ class BridgeTFRecordDataset:
     - Language instructions
     """
 
-    def __init__(self, tfrecord_path: Union[str, Path], max_steps: int = None):
+    def __init__(self, tfrecord_path: str | Path, max_steps: int = None):
         """
         Initialize the Bridge dataset loader.
 
@@ -49,19 +47,15 @@ class BridgeTFRecordDataset:
         # Define the feature description for Bridge dataset
         feature_description = {
             # Images - typically 'image_0' is the main camera view
-            'image_0': tf.io.FixedLenFeature([], tf.string),
-
+            "image_0": tf.io.FixedLenFeature([], tf.string),
             # Optional additional camera views
             # 'image_1': tf.io.FixedLenFeature([], tf.string),
-
             # Robot state (joint positions, gripper state, etc.)
-            'state': tf.io.FixedLenFeature([7], tf.float32),  # Adjust size as needed
-
+            "state": tf.io.FixedLenFeature([7], tf.float32),  # Adjust size as needed
             # Actions (typically delta end-effector pose + gripper)
-            'action': tf.io.FixedLenFeature([7], tf.float32),  # Adjust size as needed
-
+            "action": tf.io.FixedLenFeature([7], tf.float32),  # Adjust size as needed
             # Language instruction
-            'language_instruction': tf.io.FixedLenFeature([], tf.string),
+            "language_instruction": tf.io.FixedLenFeature([], tf.string),
         }
 
         try:
@@ -86,13 +80,13 @@ class BridgeTFRecordDataset:
         print(f"Loading TFRecord from: {self.tfrecord_path}")
 
         # Handle both local files and URLs
-        if self.tfrecord_path.startswith('http://') or self.tfrecord_path.startswith('https://'):
+        if self.tfrecord_path.startswith("http://") or self.tfrecord_path.startswith("https://"):
             print("Downloading TFRecord file...")
             # For HTTP URLs, we need to download first
-            import urllib.request
             import tempfile
+            import urllib.request
 
-            temp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.tfrecord')
+            temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=".tfrecord")
             urllib.request.urlretrieve(self.tfrecord_path, temp_file.name)
             tfrecord_path = temp_file.name
         else:
@@ -112,15 +106,17 @@ class BridgeTFRecordDataset:
             self.episode_data = episode_data
 
             # Convert each step to individual samples
-            num_steps = len(episode_data['images'])
+            num_steps = len(episode_data["images"])
             max_steps = self.max_steps if self.max_steps is not None else num_steps
 
             for i in range(min(max_steps, num_steps)):
                 sample = {
-                    'observation.images.image': episode_data['images'][i],
-                    'observation.state': episode_data['states'][i] if 'states' in episode_data else torch.randn(7),
-                    'action': episode_data['actions'][i],
-                    'task': [episode_data['instruction']],
+                    "observation.images.image": episode_data["images"][i],
+                    "observation.state": episode_data["states"][i]
+                    if "states" in episode_data
+                    else torch.randn(7),
+                    "action": episode_data["actions"][i],
+                    "task": [episode_data["instruction"]],
                 }
                 self.samples.append(sample)
 
@@ -130,21 +126,31 @@ class BridgeTFRecordDataset:
     def _parse_bridge_episode(self, serialized_example):
         """Parse a Bridge episode with sequential steps."""
         feature_description = {
-            'steps/observation/image_0': tf.io.FixedLenSequenceFeature([], tf.string, allow_missing=True),
-            'steps/observation/state': tf.io.FixedLenSequenceFeature([7], tf.float32, allow_missing=True),
-            'steps/action': tf.io.FixedLenSequenceFeature([7], tf.float32, allow_missing=True),
-            'steps/language_instruction': tf.io.FixedLenSequenceFeature([], tf.string, allow_missing=True),
+            "steps/observation/image_0": tf.io.FixedLenSequenceFeature(
+                [], tf.string, allow_missing=True
+            ),
+            "steps/observation/state": tf.io.FixedLenSequenceFeature(
+                [7], tf.float32, allow_missing=True
+            ),
+            "steps/action": tf.io.FixedLenSequenceFeature([7], tf.float32, allow_missing=True),
+            "steps/language_instruction": tf.io.FixedLenSequenceFeature(
+                [], tf.string, allow_missing=True
+            ),
         }
 
         try:
             example = tf.io.parse_single_example(serialized_example, feature_description)
 
-            images_raw = example['steps/observation/image_0']
-            states_raw = example['steps/observation/state']
-            actions_raw = example['steps/action']
-            instructions = example['steps/language_instruction']
+            images_raw = example["steps/observation/image_0"]
+            states_raw = example["steps/observation/state"]
+            actions_raw = example["steps/action"]
+            instructions = example["steps/language_instruction"]
 
-            instruction = instructions[0].numpy().decode('utf-8') if len(instructions) > 0 else "manipulate object"
+            instruction = (
+                instructions[0].numpy().decode("utf-8")
+                if len(instructions) > 0
+                else "manipulate object"
+            )
 
             # Decode all images
             images = []
@@ -167,17 +173,17 @@ class BridgeTFRecordDataset:
             actions = [torch.from_numpy(act.numpy()).float() for act in actions_raw]
 
             return {
-                'images': images,
-                'states': states,
-                'actions': actions,
-                'instruction': instruction,
+                "images": images,
+                "states": states,
+                "actions": actions,
+                "instruction": instruction,
             }
 
         except Exception as e:
             print(f"Warning: Failed to parse episode: {e}")
             return None
 
-    def _convert_to_lerobot_format(self, parsed_example: Dict) -> Optional[Dict]:
+    def _convert_to_lerobot_format(self, parsed_example: dict) -> dict | None:
         """
         Convert Bridge dataset format to LeRobot format.
 
@@ -191,7 +197,7 @@ class BridgeTFRecordDataset:
             sample = {}
 
             # Decode and convert images
-            image_0_bytes = parsed_example['image_0'].numpy()
+            image_0_bytes = parsed_example["image_0"].numpy()
             image_0 = self._decode_image(image_0_bytes)
 
             if image_0 is None:
@@ -202,19 +208,19 @@ class BridgeTFRecordDataset:
             if image_tensor.dim() == 3 and image_tensor.shape[2] == 3:
                 image_tensor = image_tensor.permute(2, 0, 1)  # HWC -> CHW
 
-            sample['observation.images.image'] = image_tensor
+            sample["observation.images.image"] = image_tensor
 
             # Add state
-            state = parsed_example['state'].numpy()
-            sample['observation.state'] = torch.from_numpy(state).float()
+            state = parsed_example["state"].numpy()
+            sample["observation.state"] = torch.from_numpy(state).float()
 
             # Add action
-            action = parsed_example['action'].numpy()
-            sample['action'] = torch.from_numpy(action).float()
+            action = parsed_example["action"].numpy()
+            sample["action"] = torch.from_numpy(action).float()
 
             # Add language instruction
-            instruction = parsed_example['language_instruction'].numpy().decode('utf-8')
-            sample['task'] = [instruction]
+            instruction = parsed_example["language_instruction"].numpy().decode("utf-8")
+            sample["task"] = [instruction]
 
             return sample
 
@@ -231,7 +237,7 @@ class BridgeTFRecordDataset:
         return self.samples[idx]
 
 
-def download_bridge_sample(save_path: Optional[str] = None) -> str:
+def download_bridge_sample(save_path: str | None = None) -> str:
     """
     Download a sample Bridge TFRecord file.
 
@@ -245,16 +251,18 @@ def download_bridge_sample(save_path: Optional[str] = None) -> str:
 
     if save_path is None:
         import tempfile
-        save_path = tempfile.mktemp(suffix='.tfrecord')
 
-    print(f"Downloading Bridge dataset sample from:")
+        save_path = tempfile.mktemp(suffix=".tfrecord")
+
+    print("Downloading Bridge dataset sample from:")
     print(f"  {url}")
     print(f"Saving to: {save_path}")
 
     import urllib.request
+
     urllib.request.urlretrieve(url, save_path)
 
-    print(f"✓ Download complete")
+    print("✓ Download complete")
     return save_path
 
 
@@ -274,7 +282,7 @@ if __name__ == "__main__":
     # Print info about first sample
     if len(dataset) > 0:
         sample = dataset[0]
-        print(f"\nFirst sample:")
+        print("\nFirst sample:")
         print(f"  Keys: {list(sample.keys())}")
 
         for key, value in sample.items():

@@ -9,25 +9,24 @@ Minimal reproducible environment for testing [X-VLA](https://huggingface.co/docs
 ./setup.sh
 
 # Run smoke test
-source .venv/bin/activate
-python test_xvla.py --episode 0 --device cuda
+uv run test_xvla.py --episode 0 --device cuda
 ```
 
 ## Usage
 
 ```bash
 # Test different episodes (0-1023)
-python test_xvla.py --episode 42
-python test_xvla.py --episode 100 --device cuda
+uv run test_xvla.py --episode 42
+uv run test_xvla.py --episode 100 --device cuda
 
 # CPU-only
-python test_xvla.py --episode 0 --device cpu
+uv run test_xvla.py --episode 0 --device cpu
 
 # Custom TFRecord URL
-python test_xvla.py --tfrecord /path/to/custom.tfrecord
+uv run test_xvla.py --tfrecord /path/to/custom.tfrecord
 
 # All options
-python test_xvla.py --help
+uv run test_xvla.py --help
 ```
 
 ## What It Does

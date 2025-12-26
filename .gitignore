@@ -76,3 +76,6 @@ dmypy.json
 data/
 datasets/
 models/
+
+# Generated output
+smoke_test_output/

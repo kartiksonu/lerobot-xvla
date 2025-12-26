@@ -19,12 +19,11 @@ Conversion in `test_xvla.py`:
 ```bash
 # Setup
 ./setup.sh
-source .venv/bin/activate
 
 # Run smoke test (episode 0-1023)
-python test_xvla.py --episode 0 --device cuda
-python test_xvla.py --episode 42
-python test_xvla.py --help
+uv run test_xvla.py --episode 0 --device cuda
+uv run test_xvla.py --episode 42
+uv run test_xvla.py --help
 ```
 
 ## Files

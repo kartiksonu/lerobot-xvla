@@ -14,9 +14,8 @@ import argparse
 import time
 from pathlib import Path
 
-import torch
 import numpy as np
-from PIL import Image
+import torch
 
 
 def print_section(title):
@@ -32,9 +31,10 @@ def test_imports():
 
     print("Importing X-VLA components...")
     try:
+        from lerobot.policies.factory import make_pre_post_processors
         from lerobot.policies.xvla.configuration_xvla import XVLAConfig
         from lerobot.policies.xvla.modeling_xvla import XVLAPolicy
-        from lerobot.policies.factory import make_pre_post_processors
+
         print("✓ X-VLA import OK")
         return XVLAConfig, XVLAPolicy, make_pre_post_processors
     except ImportError as e:
@@ -48,8 +48,8 @@ def load_model(checkpoint="lerobot/xvla-base", device="cpu", domain_id=0):
     """Load the X-VLA model checkpoint."""
     print_section(f"Step 2: Loading Model Checkpoint ({checkpoint})")
 
-    from lerobot.policies.xvla.modeling_xvla import XVLAPolicy
     from lerobot.policies.factory import make_pre_post_processors
+    from lerobot.policies.xvla.modeling_xvla import XVLAPolicy
 
     print(f"Downloading/loading checkpoint: {checkpoint}")
     print("(First download ~3GB, then cached in ~/.cache/huggingface/hub/)")
@@ -66,8 +66,8 @@ def load_model(checkpoint="lerobot/xvla-base", device="cpu", domain_id=0):
         print(f"✓ Model loaded successfully in {load_time:.2f}s")
 
         # Print model info
-        if hasattr(model, 'config'):
-            print(f"\nModel configuration:")
+        if hasattr(model, "config"):
+            print("\nModel configuration:")
             print(f"  - Hidden size: {model.config.hidden_size}")
             print(f"  - Depth: {model.config.depth}")
             print(f"  - Num heads: {model.config.num_heads}")
@@ -95,11 +95,14 @@ def load_model(checkpoint="lerobot/xvla-base", device="cpu", domain_id=0):
     except Exception as e:
         print(f"✗ Model loading failed: {e}")
         import traceback
+
         traceback.print_exc()
         raise
 
 
-def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1, tfrecord_path=None, max_steps=None):
+def load_dataset_sample(
+    dataset_repo="lerobot/droid_real_shiny", num_samples=1, tfrecord_path=None, max_steps=None
+):
     """Load sample images and data from a LeRobot dataset or TFRecord file."""
     if tfrecord_path:
         return load_tfrecord_sample(tfrecord_path, num_samples, max_steps)
@@ -117,7 +120,7 @@ def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1, 
         for i in range(min(num_samples, len(dataset))):
             sample = dataset[i]
             samples.append(sample)
-            print(f"  - Loaded sample {i+1}/{num_samples}")
+            print(f"  - Loaded sample {i + 1}/{num_samples}")
 
         if not samples:
             raise ValueError("No samples loaded from dataset")
@@ -129,28 +132,30 @@ def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1, 
         print(f"\nSample keys: {list(sample.keys())}")
 
         # Check for images
-        image_keys = [k for k in sample.keys() if 'image' in k.lower()]
+        image_keys = [k for k in sample.keys() if "image" in k.lower()]
         if image_keys:
             print(f"Image keys found: {image_keys}")
             for img_key in image_keys[:2]:  # Show first 2
                 if isinstance(sample[img_key], torch.Tensor):
                     print(f"  - {img_key}: shape {sample[img_key].shape}")
-                elif hasattr(sample[img_key], 'shape'):
+                elif hasattr(sample[img_key], "shape"):
                     print(f"  - {img_key}: shape {sample[img_key].shape}")
-                elif hasattr(sample[img_key], 'size'):
+                elif hasattr(sample[img_key], "size"):
                     print(f"  - {img_key}: size {sample[img_key].size}")
 
         # Check for task description
-        task_keys = ['task', 'instruction', 'language_instruction', 'observation.task']
+        task_keys = ["task", "instruction", "language_instruction", "observation.task"]
         task_key = next((k for k in task_keys if k in sample), None)
         if task_key:
             print(f"\nTask description: {sample[task_key]}")
 
         # Print dataset info
-        print(f"\nDataset info:")
-        print(f"  - Total episodes: {dataset.num_episodes if hasattr(dataset, 'num_episodes') else 'N/A'}")
+        print("\nDataset info:")
+        print(
+            f"  - Total episodes: {dataset.num_episodes if hasattr(dataset, 'num_episodes') else 'N/A'}"
+        )
         print(f"  - Total frames: {len(dataset)}")
-        if hasattr(dataset, 'fps'):
+        if hasattr(dataset, "fps"):
             print(f"  - FPS: {dataset.fps}")
 
         return samples, dataset
@@ -158,6 +163,7 @@ def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1, 
     except Exception as e:
         print(f"✗ Dataset loading failed: {e}")
         import traceback
+
         traceback.print_exc()
         print("\nNote: Some datasets may require authentication or may not be available.")
         print("Falling back to synthetic data...")
@@ -166,7 +172,7 @@ def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1, 
 
 def load_tfrecord_sample(tfrecord_path, num_samples=1, max_steps=None):
     """Load sample data from a TFRecord file (e.g., Bridge dataset)."""
-    print_section(f"Step 3: Loading Sample Data from TFRecord")
+    print_section("Step 3: Loading Sample Data from TFRecord")
 
     try:
         print(f"Loading TFRecord dataset: {tfrecord_path}")
@@ -179,7 +185,7 @@ def load_tfrecord_sample(tfrecord_path, num_samples=1, max_steps=None):
         for i in range(min(num_samples, len(dataset))):
             sample = dataset[i]
             samples.append(sample)
-            print(f"  - Loaded sample {i+1}/{num_samples}")
+            print(f"  - Loaded sample {i + 1}/{num_samples}")
 
         if not samples:
             raise ValueError("No samples loaded from TFRecord")
@@ -191,7 +197,7 @@ def load_tfrecord_sample(tfrecord_path, num_samples=1, max_steps=None):
         print(f"\nSample keys: {list(sample.keys())}")
 
         # Check for images
-        image_keys = [k for k in sample.keys() if 'image' in k.lower()]
+        image_keys = [k for k in sample.keys() if "image" in k.lower()]
         if image_keys:
             print(f"Image keys found: {image_keys}")
             for img_key in image_keys:
@@ -199,7 +205,7 @@ def load_tfrecord_sample(tfrecord_path, num_samples=1, max_steps=None):
                     print(f"  - {img_key}: shape {sample[img_key].shape}")
 
         # Check for task description
-        task_keys = ['task', 'instruction', 'language_instruction']
+        task_keys = ["task", "instruction", "language_instruction"]
         task_key = next((k for k in task_keys if k in sample), None)
         if task_key:
             task_value = sample[task_key]
@@ -207,7 +213,7 @@ def load_tfrecord_sample(tfrecord_path, num_samples=1, max_steps=None):
                 task_value = task_value[0] if task_value else "No task"
             print(f"\nTask description: {task_value}")
 
-        print(f"\nDataset info:")
+        print("\nDataset info:")
         print(f"  - Total frames in TFRecord: {len(dataset)}")
 
         return samples, dataset
@@ -215,6 +221,7 @@ def load_tfrecord_sample(tfrecord_path, num_samples=1, max_steps=None):
     except Exception as e:
         print(f"✗ TFRecord loading failed: {e}")
         import traceback
+
         traceback.print_exc()
         print("\nMake sure tensorflow is installed:")
         print("  uv pip install tensorflow")
@@ -231,11 +238,11 @@ def create_synthetic_sample():
 
     # X-VLA expects specific image keys: observation.images.image, observation.images.image2, etc.
     sample = {
-        'observation.images.image': dummy_image,
-        'observation.images.image2': dummy_image.clone(),
-        'observation.state': torch.randn(7),
-        'action': torch.randn(7),
-        'task': ["Pick up the object"],
+        "observation.images.image": dummy_image,
+        "observation.images.image2": dummy_image.clone(),
+        "observation.state": torch.randn(7),
+        "action": torch.randn(7),
+        "task": ["Pick up the object"],
     }
 
     print("✓ Created synthetic sample")
@@ -259,13 +266,13 @@ def run_inference(model, preprocess, postprocess, samples):
         print(f"Observation keys: {list(observation.keys())}")
 
         # Check for task instruction
-        task_keys = ['task', 'instruction', 'language_instruction', 'observation.task']
+        task_keys = ["task", "instruction", "language_instruction", "observation.task"]
         task_key = next((k for k in task_keys if k in observation), None)
         if task_key:
             task_value = observation[task_key]
             if isinstance(task_value, list):
                 task_value = task_value[0] if task_value else "No task"
-            print(f"Task: \"{task_value}\"")
+            print(f'Task: "{task_value}"')
 
         # Run inference
         print("\nRunning inference with select_action()...")
@@ -288,11 +295,13 @@ def run_inference(model, preprocess, postprocess, samples):
         # Print action info
         if isinstance(action, dict):
             print(f"\nAction keys: {list(action.keys())}")
-            if 'action' in action:
-                action_tensor = action['action']
+            if "action" in action:
+                action_tensor = action["action"]
                 print(f"Predicted action shape: {action_tensor.shape}")
                 if action_tensor.numel() > 0:
-                    print(f"Predicted action (first 5 dims): {action_tensor.flatten()[:5].cpu().numpy()}")
+                    print(
+                        f"Predicted action (first 5 dims): {action_tensor.flatten()[:5].cpu().numpy()}"
+                    )
         elif isinstance(action, torch.Tensor):
             print(f"\nPredicted action shape: {action.shape}")
             if action.numel() > 0:
@@ -306,15 +315,18 @@ def run_inference(model, preprocess, postprocess, samples):
     except Exception as e:
         print(f"✗ Inference failed: {e}")
         import traceback
+
         traceback.print_exc()
         raise
 
 
-def generate_episode_visualizations(model, preprocess, postprocess, dataset, output_dir, tfrecord_path):
+def generate_episode_visualizations(
+    model, preprocess, postprocess, dataset, output_dir, tfrecord_path
+):
     """Generate visualizations for the entire episode."""
-    from visualize_xvla import generate_visualizations
-    from pathlib import Path
     import os
+
+    from visualize_xvla import generate_visualizations
 
     print_section("Step 5: Generating Visualizations")
 
@@ -324,7 +336,11 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
         return
 
     # Create output directory
-    episode_name = os.path.basename(tfrecord_path).replace('.tfrecord', '').replace('bridge_dataset-train.', '')
+    episode_name = (
+        os.path.basename(tfrecord_path)
+        .replace(".tfrecord", "")
+        .replace("bridge_dataset-train.", "")
+    )
     output_path = Path(output_dir) / episode_name
     output_path.mkdir(parents=True, exist_ok=True)
 
@@ -335,21 +351,33 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     pred_actions = []
     images_pil = []  # Store PIL images for visualization
 
-    for i, (image_tensor, state_tensor, task) in enumerate(zip(episode_data['images'],
-                                                                 episode_data.get('states', [torch.zeros(8)] * len(episode_data['images'])),  # 8D now (padded from 7D)
-                                                                 [episode_data['instruction']] * len(episode_data['images']))):
+    for i, (image_tensor, state_tensor, task) in enumerate(
+        zip(
+            episode_data["images"],
+            episode_data.get(
+                "states", [torch.zeros(8)] * len(episode_data["images"])
+            ),  # 8D now (padded from 7D)
+            [episode_data["instruction"]] * len(episode_data["images"]),
+            strict=False,
+        )
+    ):
         # Convert tensor to PIL for visualization
         import torchvision.transforms.functional as TF
+
         img_pil = TF.to_pil_image(image_tensor)
         images_pil.append(img_pil)
 
         # Prepare observation for inference
         # X-VLA expects 2 camera views, duplicate first camera if only one available
         obs = {
-            'observation.images.image': image_tensor.unsqueeze(0),
-            'observation.images.image2': image_tensor.unsqueeze(0),  # Duplicate camera view (model expects 2 views)
-            'observation.state': state_tensor.unsqueeze(0) if state_tensor.dim() == 1 else state_tensor,
-            'task': [task],
+            "observation.images.image": image_tensor.unsqueeze(0),
+            "observation.images.image2": image_tensor.unsqueeze(
+                0
+            ),  # Duplicate camera view (model expects 2 views)
+            "observation.state": state_tensor.unsqueeze(0)
+            if state_tensor.dim() == 1
+            else state_tensor,
+            "task": [task],
         }
 
         # Run inference
@@ -360,8 +388,8 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
 
         # Extract action tensor - keep full 20D for proper conversion
         # X-VLA ee6d format: [xyz(3), rot6d(6), gripper(1), xyz2(3), rot6d2(6), gripper2(1)] = 20D
-        if isinstance(action, dict) and 'action' in action:
-            action_full = action['action'].squeeze().cpu().numpy()
+        if isinstance(action, dict) and "action" in action:
+            action_full = action["action"].squeeze().cpu().numpy()
             pred_actions.append(action_full)  # Keep full 20D
         elif isinstance(action, torch.Tensor):
             action_full = action.squeeze().cpu().numpy()
@@ -372,8 +400,12 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
 
     # Convert to numpy arrays
     pred_actions_20d = np.array(pred_actions)  # Keep full 20D
-    gt_actions = np.array([act.cpu().numpy() if isinstance(act, torch.Tensor) else act
-                           for act in episode_data['actions']])
+    gt_actions = np.array(
+        [
+            act.cpu().numpy() if isinstance(act, torch.Tensor) else act
+            for act in episode_data["actions"]
+        ]
+    )
 
     print(f"\nPredicted actions shape (20D ee6d): {pred_actions_20d.shape}")
     print(f"Ground truth actions shape (7D Bridge): {gt_actions.shape}")
@@ -384,13 +416,13 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     #
     # CRITICAL INSIGHT: X-VLA outputs ABSOLUTE positions, Bridge GT contains DELTA actions!
     # We need to convert absolute positions to deltas by taking differences.
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print("Converting ee6d (20D) to Bridge format (7D)")
-    print('='*70)
+    print("=" * 70)
 
     from visualize_xvla import convert_ee6d_to_bridge
 
-    print(f"\nee6d format breakdown (step 0):")
+    print("\nee6d format breakdown (step 0):")
     print(f"  [0:3]  XYZ position:     {pred_actions_20d[0, :3]}")
     print(f"  [3:9]  6D rotation:      {pred_actions_20d[0, 3:9]}")
     print(f"  [9]    Gripper:          {pred_actions_20d[0, 9]:.4f}")
@@ -398,7 +430,7 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     # Convert 20D ee6d to 7D Bridge format (still absolute positions)
     pred_actions_abs = convert_ee6d_to_bridge(pred_actions_20d)
 
-    print(f"\nConverted to Bridge format (ABSOLUTE positions):")
+    print("\nConverted to Bridge format (ABSOLUTE positions):")
     print(f"  [0:3]  XYZ position:     {pred_actions_abs[0, :3]}")
     print(f"  [3:6]  RPY rotation:     {pred_actions_abs[0, 3:6]}")
     print(f"  [6]    Gripper:          {pred_actions_abs[0, 6]:.4f}")
@@ -407,9 +439,9 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     # X-VLA xvla-widowx outputs ABSOLUTE positions (target EE pose)
     # Bridge dataset GT contains DELTA actions (relative motion per step)
     # Convert by taking differences between consecutive predictions
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print("Converting ABSOLUTE positions to DELTA actions")
-    print('='*70)
+    print("=" * 70)
 
     # Compute deltas for position (indices 0:3)
     # For step i, delta = pos[i+1] - pos[i], but we want delta at step i
@@ -432,7 +464,7 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     # Gripper: keep as-is (already in correct format, 0-1 range)
     pred_actions[:, 6] = pred_actions_abs[:, 6]
 
-    print(f"\nDelta conversion applied:")
+    print("\nDelta conversion applied:")
     print(f"  Absolute position mean: {np.abs(pred_actions_abs[:, :3]).mean():.6f}")
     print(f"  Delta position mean:    {np.abs(pred_actions[:, :3]).mean():.6f}")
     print(f"  GT delta mean:          {np.abs(gt_actions[:, :3]).mean():.6f}")
@@ -447,11 +479,11 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     gt_mean = gt_actions.mean(axis=0)
     gt_std = gt_actions.std(axis=0)
 
-    print(f"\nDelta predictions:")
+    print("\nDelta predictions:")
     print(f"  Mean: {pred_mean[:3]} (position)")
     print(f"  Std:  {pred_std[:3]}")
 
-    print(f"\nGround truth deltas:")
+    print("\nGround truth deltas:")
     print(f"  Mean: {gt_mean[:3]} (position)")
     print(f"  Std:  {gt_std[:3]}")
 
@@ -464,24 +496,24 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     print(f"   Position correlation: {pos_correlation:.4f}")
 
     if pos_correlation > 0.5:
-        print(f"   ✓ Good correlation - model predictions follow GT pattern")
+        print("   ✓ Good correlation - model predictions follow GT pattern")
     elif pos_correlation > 0.2:
-        print(f"   ~ Moderate correlation")
+        print("   ~ Moderate correlation")
     else:
-        print(f"   ⚠️ Low correlation - predictions may not align well with GT")
+        print("   ⚠️ Low correlation - predictions may not align well with GT")
 
     # Check variance ratio
     variance_ratio = pred_std[:3].mean() / (gt_std[:3].mean() + 1e-8)
     print(f"   Variance ratio (Pred/GT): {variance_ratio:.2f}x")
 
     if variance_ratio < 0.5:
-        print(f"   ⚠️  Low variance - model may be outputting near-constant actions")
+        print("   ⚠️  Low variance - model may be outputting near-constant actions")
     elif variance_ratio > 2.0:
-        print(f"   ⚠️  High variance - model predictions are more variable than GT")
+        print("   ⚠️  High variance - model predictions are more variable than GT")
     else:
-        print(f"   ✓  Variance is in reasonable range")
+        print("   ✓  Variance is in reasonable range")
 
-    print(f"{'='*70}\n")
+    print(f"{'=' * 70}\n")
     # ========== END CONVERSION ==========
 
     # Generate visualizations
@@ -490,18 +522,18 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
         images=images_pil,
         gt_actions=gt_actions,
         pred_actions=pred_actions,
-        instruction=episode_data['instruction'],
+        instruction=episode_data["instruction"],
         output_dir=output_path,
-        episode_name=episode_name
+        episode_name=episode_name,
     )
 
-    print(f"\n✓ Visualizations generated!")
-    print(f"  - action_comparison.png")
-    print(f"  - trajectory_3d.png")
-    print(f"  - gripper_comparison.png")
-    print(f"  - trajectory.gif")
-    print(f"  - statistics.txt")
-    print(f"\nStatistics:")
+    print("\n✓ Visualizations generated!")
+    print("  - action_comparison.png")
+    print("  - trajectory_3d.png")
+    print("  - gripper_comparison.png")
+    print("  - trajectory.gif")
+    print("  - statistics.txt")
+    print("\nStatistics:")
     print(f"  Mean Position Error: {stats['mean_position_error']:.4f}")
     print(f"  Mean Rotation Error: {stats['mean_rotation_error']:.4f}")
     print(f"  Mean Total Error: {stats['mean_total_error']:.4f}")
@@ -532,57 +564,52 @@ Examples:
 
   # Test with custom TFRecord URL
   python test_xvla.py --tfrecord /path/to/custom.tfrecord
-        """
+        """,
     )
     parser.add_argument(
         "--checkpoint",
         default="lerobot/xvla-widowx",
-        help="Model checkpoint (default: lerobot/xvla-widowx)"
+        help="Model checkpoint (default: lerobot/xvla-widowx)",
     )
     parser.add_argument(
-        "--episode", "-e",
+        "--episode",
+        "-e",
         type=int,
         default=0,
-        help="Bridge dataset episode number 0-1023 (default: 0)"
+        help="Bridge dataset episode number 0-1023 (default: 0)",
     )
-    parser.add_argument(
-        "--tfrecord",
-        help="Custom TFRecord path/URL (overrides --episode)"
-    )
+    parser.add_argument("--tfrecord", help="Custom TFRecord path/URL (overrides --episode)")
     parser.add_argument(
         "--dataset",
         default="lerobot/droid_real_shiny",
-        help="LeRobot dataset (ignored if --episode or --tfrecord specified)"
+        help="LeRobot dataset (ignored if --episode or --tfrecord specified)",
     )
     parser.add_argument(
-        "--num-samples",
-        type=int,
-        default=1,
-        help="Number of samples to load (default: 1)"
+        "--num-samples", type=int, default=1, help="Number of samples to load (default: 1)"
     )
     parser.add_argument(
         "--max-steps",
         type=int,
         default=20,
-        help="Maximum steps per episode for visualization (default: 20)"
+        help="Maximum steps per episode for visualization (default: 20)",
     )
     parser.add_argument(
         "--output-dir",
         type=str,
         default="./smoke_test_output",
-        help="Output directory for visualizations (default: ./smoke_test_output)"
+        help="Output directory for visualizations (default: ./smoke_test_output)",
     )
     parser.add_argument(
         "--device",
         default="cuda" if torch.cuda.is_available() else "cpu",
-        help="Device to use (default: cuda if available, else cpu)"
+        help="Device to use (default: cuda if available, else cpu)",
     )
     parser.add_argument(
         "--domain-id",
         type=int,
         default=0,
         help="Domain ID for dataset-specific normalization (default: 0 for Bridge). "
-             "Values: 0=Bridge, 1=RT1, 2=Calvin, 3=libero, 4=widowx-air, etc."
+        "Values: 0=Bridge, 1=RT1, 2=Calvin, 3=libero, 4=widowx-air, etc.",
     )
 
     args = parser.parse_args()
@@ -609,20 +636,16 @@ Examples:
 
         # Step 3: Load dataset samples
         samples, dataset = load_dataset_sample(
-            args.dataset,
-            args.num_samples,
-            tfrecord_path=tfrecord_path,
-            max_steps=args.max_steps
+            args.dataset, args.num_samples, tfrecord_path=tfrecord_path, max_steps=args.max_steps
         )
 
         # Step 4: Run inference
-        action = run_inference(model, preprocess, postprocess, samples)
+        run_inference(model, preprocess, postprocess, samples)
 
         # Step 5: Generate visualizations
-        if dataset and hasattr(dataset, 'episode_data') and dataset.episode_data:
+        if dataset and hasattr(dataset, "episode_data") and dataset.episode_data:
             generate_episode_visualizations(
-                model, preprocess, postprocess, dataset,
-                args.output_dir, tfrecord_path
+                model, preprocess, postprocess, dataset, args.output_dir, tfrecord_path
             )
 
         # Success summary

@@ -117,7 +117,7 @@ class BridgeTFRecordDataset:
 
             for i in range(min(max_steps, num_steps)):
                 sample = {
-                    'observation.images.primary': episode_data['images'][i],
+                    'observation.images.image': episode_data['images'][i],
                     'observation.state': episode_data['states'][i] if 'states' in episode_data else torch.randn(7),
                     'action': episode_data['actions'][i],
                     'task': [episode_data['instruction']],
@@ -191,7 +191,7 @@ class BridgeTFRecordDataset:
             if image_tensor.dim() == 3 and image_tensor.shape[2] == 3:
                 image_tensor = image_tensor.permute(2, 0, 1)  # HWC -> CHW
 
-            sample['observation.images.primary'] = image_tensor
+            sample['observation.images.image'] = image_tensor
 
             # Add state
             state = parsed_example['state'].numpy()

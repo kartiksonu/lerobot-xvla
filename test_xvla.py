@@ -220,9 +220,10 @@ def create_synthetic_sample():
     # Create dummy images (224x224 RGB) as tensors CHW format
     dummy_image = torch.randint(0, 255, (3, 224, 224), dtype=torch.uint8).float() / 255.0
 
+    # X-VLA expects specific image keys: observation.images.image, observation.images.image2, etc.
     sample = {
-        'observation.images.wrist': dummy_image,
-        'observation.images.front': dummy_image.clone(),
+        'observation.images.image': dummy_image,
+        'observation.images.image2': dummy_image.clone(),
         'observation.state': torch.randn(7),
         'action': torch.randn(7),
         'task': ["Pick up the object"],

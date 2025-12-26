@@ -16,6 +16,7 @@ from pathlib import Path
 
 import torch
 import numpy as np
+from PIL import Image
 
 
 def print_section(title):
@@ -90,10 +91,10 @@ def load_model(checkpoint="lerobot/xvla-base", device="cpu"):
         raise
 
 
-def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1, tfrecord_path=None):
+def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1, tfrecord_path=None, max_steps=None):
     """Load sample images and data from a LeRobot dataset or TFRecord file."""
     if tfrecord_path:
-        return load_tfrecord_sample(tfrecord_path, num_samples)
+        return load_tfrecord_sample(tfrecord_path, num_samples, max_steps)
 
     print_section(f"Step 3: Loading Sample Data from {dataset_repo}")
 
@@ -155,7 +156,7 @@ def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1, 
         return create_synthetic_sample(), None
 
 
-def load_tfrecord_sample(tfrecord_path, num_samples=1):
+def load_tfrecord_sample(tfrecord_path, num_samples=1, max_steps=None):
     """Load sample data from a TFRecord file (e.g., Bridge dataset)."""
     print_section(f"Step 3: Loading Sample Data from TFRecord")
 
@@ -163,7 +164,7 @@ def load_tfrecord_sample(tfrecord_path, num_samples=1):
         print(f"Loading TFRecord dataset: {tfrecord_path}")
         from tfrecord_loader import BridgeTFRecordDataset
 
-        dataset = BridgeTFRecordDataset(tfrecord_path)
+        dataset = BridgeTFRecordDataset(tfrecord_path, max_steps=max_steps)
 
         # Get a few samples
         samples = []
@@ -301,6 +302,90 @@ def run_inference(model, preprocess, postprocess, samples):
         raise
 
 
+def generate_episode_visualizations(model, preprocess, postprocess, dataset, output_dir, tfrecord_path):
+    """Generate visualizations for the entire episode."""
+    from visualize_xvla import generate_visualizations
+    from pathlib import Path
+    import os
+
+    print_section("Step 5: Generating Visualizations")
+
+    episode_data = dataset.episode_data
+    if not episode_data:
+        print("No episode data available for visualization")
+        return
+
+    # Create output directory
+    episode_name = os.path.basename(tfrecord_path).replace('.tfrecord', '').replace('bridge_dataset-train.', '')
+    output_path = Path(output_dir) / episode_name
+    output_path.mkdir(parents=True, exist_ok=True)
+
+    print(f"Output directory: {output_path}")
+    print(f"Running inference on {len(episode_data['images'])} steps...")
+
+    # Run inference on all steps
+    pred_actions = []
+    images_pil = []  # Store PIL images for visualization
+
+    for i, (image_tensor, task) in enumerate(zip(episode_data['images'], [episode_data['instruction']] * len(episode_data['images']))):
+        # Convert tensor to PIL for visualization
+        import torchvision.transforms.functional as TF
+        img_pil = TF.to_pil_image(image_tensor)
+        images_pil.append(img_pil)
+
+        # Prepare observation for inference
+        obs = {
+            'observation.images.image': image_tensor.unsqueeze(0),
+            'task': [task],
+        }
+
+        # Run inference
+        with torch.no_grad():
+            preprocessed_obs = preprocess(obs)
+            action = model.select_action(preprocessed_obs)
+            action = postprocess(action)
+
+        # Extract action tensor
+        if isinstance(action, dict) and 'action' in action:
+            pred_actions.append(action['action'].squeeze().cpu().numpy())
+        elif isinstance(action, torch.Tensor):
+            pred_actions.append(action.squeeze().cpu().numpy())
+
+        if (i + 1) % 5 == 0:
+            print(f"  Processed {i + 1}/{len(episode_data['images'])} steps")
+
+    # Convert to numpy arrays
+    pred_actions = np.array(pred_actions)
+    gt_actions = np.array([act.cpu().numpy() if isinstance(act, torch.Tensor) else act
+                           for act in episode_data['actions']])
+
+    print(f"\nPredicted actions shape: {pred_actions.shape}")
+    print(f"Ground truth actions shape: {gt_actions.shape}")
+
+    # Generate visualizations
+    print("\nGenerating plots and GIF...")
+    stats = generate_visualizations(
+        images=images_pil,
+        gt_actions=gt_actions,
+        pred_actions=pred_actions,
+        instruction=episode_data['instruction'],
+        output_dir=output_path,
+        episode_name=episode_name
+    )
+
+    print(f"\n✓ Visualizations generated!")
+    print(f"  - action_comparison.png")
+    print(f"  - trajectory_3d.png")
+    print(f"  - gripper_comparison.png")
+    print(f"  - trajectory.gif")
+    print(f"  - statistics.txt")
+    print(f"\nStatistics:")
+    print(f"  Mean Position Error: {stats['mean_position_error']:.4f}")
+    print(f"  Mean Rotation Error: {stats['mean_rotation_error']:.4f}")
+    print(f"  Mean Total Error: {stats['mean_total_error']:.4f}")
+    print(f"\nOutputs saved to: {output_path}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="X-VLA Smoke Test",
@@ -338,6 +423,18 @@ Examples:
         help="Number of samples to load (default: 1)"
     )
     parser.add_argument(
+        "--max-steps",
+        type=int,
+        default=20,
+        help="Maximum steps per episode for visualization (default: 20)"
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default="./smoke_test_output",
+        help="Output directory for visualizations (default: ./smoke_test_output)"
+    )
+    parser.add_argument(
         "--device",
         default="cuda" if torch.cuda.is_available() else "cpu",
         help="Device to use (default: cuda if available, else cpu)"
@@ -368,11 +465,19 @@ Examples:
         samples, dataset = load_dataset_sample(
             args.dataset,
             args.num_samples,
-            tfrecord_path=args.tfrecord
+            tfrecord_path=args.tfrecord,
+            max_steps=args.max_steps
         )
 
         # Step 4: Run inference
         action = run_inference(model, preprocess, postprocess, samples)
+
+        # Step 5: Generate visualizations (if multiple steps and TFRecord with episode data)
+        if args.tfrecord and dataset and hasattr(dataset, 'episode_data') and dataset.episode_data:
+            generate_episode_visualizations(
+                model, preprocess, postprocess, dataset,
+                args.output_dir, args.tfrecord
+            )
 
         # Success summary
         total_time = time.time() - overall_start

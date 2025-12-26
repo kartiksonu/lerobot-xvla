@@ -17,6 +17,8 @@ dependencies = [
     "torch>=2.2.0",
     "torchvision",
     "lerobot[xvla] @ git+https://github.com/huggingface/lerobot.git",
+    "matplotlib>=3.5.0",
+    "pillow>=9.0.0",
 ]
 
 # ----------  CUDA 12 wheel index ----------

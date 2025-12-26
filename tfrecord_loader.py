@@ -25,15 +25,18 @@ class BridgeTFRecordDataset:
     - Language instructions
     """
 
-    def __init__(self, tfrecord_path: Union[str, Path]):
+    def __init__(self, tfrecord_path: Union[str, Path], max_steps: int = None):
         """
         Initialize the Bridge dataset loader.
 
         Args:
             tfrecord_path: Path to the TFRecord file or URL
+            max_steps: Maximum number of steps to load per episode (None = all)
         """
         self.tfrecord_path = str(tfrecord_path)
+        self.max_steps = max_steps
         self.samples = []
+        self.episode_data = None  # Store full episode for visualization
         self._load_tfrecord()
 
     def _parse_bridge_example(self, serialized_example):
@@ -79,7 +82,7 @@ class BridgeTFRecordDataset:
             return None
 
     def _load_tfrecord(self):
-        """Load and parse all examples from the TFRecord file."""
+        """Load and parse episode from the TFRecord file."""
         print(f"Loading TFRecord from: {self.tfrecord_path}")
 
         # Handle both local files and URLs
@@ -95,25 +98,73 @@ class BridgeTFRecordDataset:
         else:
             tfrecord_path = self.tfrecord_path
 
-        # Read TFRecord dataset
+        # Read TFRecord dataset - load as episode with multiple steps
         dataset = tf.data.TFRecordDataset(tfrecord_path)
 
-        for i, serialized_example in enumerate(dataset):
-            parsed = self._parse_bridge_example(serialized_example)
+        for serialized_example in dataset.take(1):
+            # Parse as episode with sequential steps
+            episode_data = self._parse_bridge_episode(serialized_example)
 
-            if parsed is None:
+            if episode_data is None:
                 continue
 
-            # Decode and convert to LeRobot format
-            sample = self._convert_to_lerobot_format(parsed)
-            if sample is not None:
+            # Store full episode
+            self.episode_data = episode_data
+
+            # Convert each step to individual samples
+            num_steps = len(episode_data['images'])
+            max_steps = self.max_steps if self.max_steps is not None else num_steps
+
+            for i in range(min(max_steps, num_steps)):
+                sample = {
+                    'observation.images.primary': episode_data['images'][i],
+                    'observation.state': episode_data['states'][i] if 'states' in episode_data else torch.randn(7),
+                    'action': episode_data['actions'][i],
+                    'task': [episode_data['instruction']],
+                }
                 self.samples.append(sample)
 
-            # Print progress
-            if (i + 1) % 100 == 0:
-                print(f"Loaded {i + 1} samples...")
+            print(f"✓ Loaded {len(self.samples)} steps from episode")
+            break  # Only load first episode
 
-        print(f"✓ Loaded {len(self.samples)} samples from TFRecord")
+    def _parse_bridge_episode(self, serialized_example):
+        """Parse a Bridge episode with sequential steps."""
+        feature_description = {
+            'steps/observation/image_0': tf.io.FixedLenSequenceFeature([], tf.string, allow_missing=True),
+            'steps/action': tf.io.FixedLenSequenceFeature([7], tf.float32, allow_missing=True),
+            'steps/language_instruction': tf.io.FixedLenSequenceFeature([], tf.string, allow_missing=True),
+        }
+
+        try:
+            example = tf.io.parse_single_example(serialized_example, feature_description)
+
+            images_raw = example['steps/observation/image_0']
+            actions_raw = example['steps/action']
+            instructions = example['steps/language_instruction']
+
+            instruction = instructions[0].numpy().decode('utf-8') if len(instructions) > 0 else "manipulate object"
+
+            # Decode all images
+            images = []
+            for img_bytes in images_raw:
+                img = tf.io.decode_image(img_bytes, channels=3).numpy()
+                img_tensor = torch.from_numpy(img).float() / 255.0
+                if img_tensor.dim() == 3 and img_tensor.shape[2] == 3:
+                    img_tensor = img_tensor.permute(2, 0, 1)  # HWC -> CHW
+                images.append(img_tensor)
+
+            # Convert actions to tensors
+            actions = [torch.from_numpy(act.numpy()).float() for act in actions_raw]
+
+            return {
+                'images': images,
+                'actions': actions,
+                'instruction': instruction,
+            }
+
+        except Exception as e:
+            print(f"Warning: Failed to parse episode: {e}")
+            return None
 
     def _convert_to_lerobot_format(self, parsed_example: Dict) -> Optional[Dict]:
         """

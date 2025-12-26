@@ -169,9 +169,9 @@ python test_xvla.py --checkpoint lerobot/xvla-base --device cuda --num-samples 3
 python test_xvla.py --help
 ```
 
-### 4. Bridge Dataset (TFRecord Format)
+### 4. Bridge Dataset with Visualizations (TFRecord Format)
 
-The Bridge dataset from Berkeley uses TFRecord format. To use it:
+The Bridge dataset from Berkeley uses TFRecord format. When using TFRecord files, the smoke test automatically generates visualizations similar to OpenVLA's smoke test.
 
 **Step 1: Activate venv and install TensorFlow**
 ```bash
@@ -179,19 +179,28 @@ source .venv/bin/activate
 uv pip install -e ".[tfrecord]"
 ```
 
-**Step 2: Run inference with Bridge dataset**
+**Step 2: Run inference with visualizations**
 ```bash
 # From URL (recommended for testing)
 python test_xvla.py --tfrecord https://rail.eecs.berkeley.edu/datasets/bridge_release/data/tfds/bridge_dataset/1.0.0/bridge_dataset-train.tfrecord-00000-of-01024
 
-# From local file
-python test_xvla.py --tfrecord /path/to/bridge_dataset.tfrecord
-
-# With additional options
+# With custom settings
 python test_xvla.py \
   --tfrecord https://rail.eecs.berkeley.edu/datasets/bridge_release/data/tfds/bridge_dataset/1.0.0/bridge_dataset-train.tfrecord-00000-of-01024 \
   --device cuda \
-  --num-samples 5
+  --max-steps 20 \
+  --output-dir ./my_outputs
+```
+
+**Generated Visualizations:**
+```
+smoke_test_output/
+└── [episode-name]/
+    ├── action_comparison.png     # 2x3 grid: X/Y/Z + Roll/Pitch/Yaw deltas
+    ├── trajectory_3d.png         # 3D trajectory with start/end markers
+    ├── gripper_comparison.png    # Gripper commands over time
+    ├── trajectory.gif            # Animated: 3D traj + camera view
+    └── statistics.txt            # Per-step errors and metrics
 ```
 
 The `tfrecord_loader.py` module automatically converts Bridge format to LeRobot format.
@@ -202,10 +211,18 @@ The `tfrecord_loader.py` module automatically converts Bridge format to LeRobot 
 xvla-playground/
 ├── pyproject.toml         # Project config & dependencies
 ├── setup.sh               # Automated setup script
-├── test_xvla.py          # Comprehensive smoke test
-├── tfrecord_loader.py    # Bridge dataset loader
+├── test_xvla.py          # Comprehensive smoke test with visualization
+├── visualize_xvla.py     # Visualization module (plots & GIFs)
+├── tfrecord_loader.py    # Bridge dataset loader (TFRecord support)
 ├── README.md             # This file
-└── .venv/                # Virtual environment (auto-created)
+├── .venv/                # Virtual environment (auto-created)
+└── smoke_test_output/    # Visualization outputs (auto-created)
+    └── [episode-name]/
+        ├── action_comparison.png
+        ├── trajectory_3d.png
+        ├── gripper_comparison.png
+        ├── trajectory.gif
+        └── statistics.txt
 ```
 
 ## 🔧 Optional Dependencies

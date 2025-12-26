@@ -8,10 +8,16 @@ Minimal reproducible environment for testing [X-VLA](https://huggingface.co/docs
 # 1. Install dependencies
 ./setup.sh
 
-# 2. Run smoke test with inference
-python test_xvla.py
+# 2. Activate the virtual environment
+source .venv/bin/activate
 
-# 3. Or test with Bridge dataset (requires TensorFlow)
+# 3. Run smoke test with inference
+python test_xvla.py
+```
+
+**Or test with Bridge dataset:**
+```bash
+source .venv/bin/activate
 uv pip install -e ".[tfrecord]"
 python test_xvla.py --tfrecord https://rail.eecs.berkeley.edu/datasets/bridge_release/data/tfds/bridge_dataset/1.0.0/bridge_dataset-train.tfrecord-00000-of-01024
 ```
@@ -47,12 +53,59 @@ This will:
 # Install core dependencies
 uv pip install -e .
 
+# Activate the virtual environment
+source .venv/bin/activate
+
 # Verify installation
 python -c "from lerobot.policies.xvla.modeling_xvla import XVLAPolicy; print('✓ X-VLA import OK')"
 
 # (Optional) Pre-download the model (~3GB)
-python -c "from lerobot.policies.xvla import XVLAInference; XVLAInference.from_pretrained('lerobot/xvla-base')"
+python -c "from lerobot.policies.xvla.modeling_xvla import XVLAPolicy; XVLAPolicy.from_pretrained('lerobot/xvla-base')"
 ```
+
+## 🔌 Virtual Environment Usage
+
+### Activating the Virtual Environment
+
+After running `./setup.sh`, activate the virtual environment to run commands directly:
+
+**Linux/macOS:**
+```bash
+source .venv/bin/activate
+```
+
+**Windows (PowerShell):**
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+**Windows (CMD):**
+```cmd
+.venv\Scripts\activate.bat
+```
+
+### Running Commands in the Virtual Environment
+
+Once activated, you can run Python commands directly without prefixing with `.venv/bin/python`:
+
+```bash
+# With venv activated
+python test_xvla.py                    # ✓ Works
+python -c "import torch; print(torch.cuda.is_available())"  # ✓ Works
+
+# Without venv activated (requires full path)
+.venv/bin/python test_xvla.py          # Also works, but verbose
+```
+
+### Deactivating the Virtual Environment
+
+When you're done, deactivate the virtual environment:
+
+```bash
+deactivate
+```
+
+**Note:** Your shell prompt will show `(.venv)` when the virtual environment is active.
 
 ## What Gets Installed?
 
@@ -61,6 +114,12 @@ python -c "from lerobot.policies.xvla import XVLAInference; XVLAInference.from_p
 - **X-VLA model** dependencies (transformers, diffusers, etc.)
 
 ## 🧪 Testing & Running Inference
+
+**Important:** Activate the virtual environment first!
+
+```bash
+source .venv/bin/activate  # Activate venv
+```
 
 ### 1. Quick Import Test
 
@@ -91,6 +150,8 @@ This will:
 
 ### 3. Custom Smoke Test Options
 
+**Remember to activate the venv first:** `source .venv/bin/activate`
+
 ```bash
 # Test with specific checkpoint
 python test_xvla.py --checkpoint lerobot/xvla-base
@@ -103,14 +164,18 @@ python test_xvla.py --device cuda
 
 # Combine options
 python test_xvla.py --checkpoint lerobot/xvla-base --device cuda --num-samples 3
+
+# Get help
+python test_xvla.py --help
 ```
 
 ### 4. Bridge Dataset (TFRecord Format)
 
 The Bridge dataset from Berkeley uses TFRecord format. To use it:
 
-**Step 1: Install TensorFlow**
+**Step 1: Activate venv and install TensorFlow**
 ```bash
+source .venv/bin/activate
 uv pip install -e ".[tfrecord]"
 ```
 
@@ -162,32 +227,74 @@ uv pip install -e ".[tfrecord]"
 
 ## 📊 Quick Commands
 
+**First, activate the venv:** `source .venv/bin/activate`
+
 | Command | Description |
 |---------|-------------|
-| `python -c "from lerobot.policies.xvla import XVLAInference; print('✓ OK')"` | Quick import test |
+| `python -c "from lerobot.policies.xvla.modeling_xvla import XVLAPolicy; print('✓ OK')"` | Quick import test |
 | `python test_xvla.py` | Full inference smoke test |
 | `python test_xvla.py --help` | See all options |
+| `deactivate` | Exit virtual environment |
 
 ## 🎯 Example Workflows
 
 ### Workflow 1: Quick Validation
 ```bash
+# Setup and activate
 ./setup.sh
-python -c "from lerobot.policies.xvla import XVLAInference; print('✓ OK')"
+source .venv/bin/activate
+
+# Test import
+python -c "from lerobot.policies.xvla.modeling_xvla import XVLAPolicy; print('✓ OK')"
+
+# Run inference
 python test_xvla.py
+
+# Deactivate when done
+deactivate
 ```
 
 ### Workflow 2: Test with Bridge Dataset
 ```bash
+# Setup and activate
 ./setup.sh
+source .venv/bin/activate
+
+# Install TFRecord support
 uv pip install -e ".[tfrecord]"
+
+# Run with Bridge dataset
 python test_xvla.py --tfrecord https://rail.eecs.berkeley.edu/datasets/bridge_release/data/tfds/bridge_dataset/1.0.0/bridge_dataset-train.tfrecord-00000-of-01024
+
+# Deactivate when done
+deactivate
 ```
 
 ### Workflow 3: GPU Inference
 ```bash
+# Setup and activate
 ./setup.sh
+source .venv/bin/activate
+
+# Run GPU inference
 python test_xvla.py --device cuda --num-samples 10
+
+# Deactivate when done
+deactivate
+```
+
+### Workflow 4: Development Session
+```bash
+# Activate venv (do this once per terminal session)
+source .venv/bin/activate
+
+# Now run multiple commands without reactivating
+python test_xvla.py --device cpu
+python test_xvla.py --num-samples 5
+python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}')"
+
+# Deactivate when completely done
+deactivate
 ```
 
 ## 📝 Notes

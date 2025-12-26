@@ -11,6 +11,110 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
 import matplotlib.animation as animation
 from pathlib import Path
+from scipy.spatial.transform import Rotation
+
+
+def rotation_6d_to_matrix(rot6d):
+    """
+    Convert 6D rotation representation to rotation matrix.
+
+    The 6D representation consists of the first two columns of the rotation matrix.
+    We recover the third column via cross product.
+
+    Args:
+        rot6d: Array of shape (..., 6) containing [a1, a2, a3, b1, b2, b3]
+               where [a1, a2, a3] is the first column and [b1, b2, b3] is the second
+
+    Returns:
+        Rotation matrix of shape (..., 3, 3)
+    """
+    # Get the two column vectors
+    a1 = rot6d[..., :3]  # First column
+    a2 = rot6d[..., 3:6]  # Second column
+
+    # Normalize first column
+    b1 = a1 / (np.linalg.norm(a1, axis=-1, keepdims=True) + 1e-8)
+
+    # Make second column orthogonal to first, then normalize
+    b2 = a2 - np.sum(b1 * a2, axis=-1, keepdims=True) * b1
+    b2 = b2 / (np.linalg.norm(b2, axis=-1, keepdims=True) + 1e-8)
+
+    # Third column is cross product
+    b3 = np.cross(b1, b2)
+
+    # Stack into rotation matrix
+    rot_matrix = np.stack([b1, b2, b3], axis=-1)
+    return rot_matrix
+
+
+def rotation_matrix_to_euler(rot_matrix, seq='xyz'):
+    """
+    Convert rotation matrix to Euler angles (RPY).
+
+    Args:
+        rot_matrix: Array of shape (..., 3, 3)
+        seq: Euler angle sequence (default 'xyz' for roll-pitch-yaw)
+
+    Returns:
+        Euler angles of shape (..., 3) in radians
+    """
+    # Handle batch dimension
+    original_shape = rot_matrix.shape[:-2]
+    rot_matrix_flat = rot_matrix.reshape(-1, 3, 3)
+
+    euler_angles = []
+    for R in rot_matrix_flat:
+        try:
+            r = Rotation.from_matrix(R)
+            angles = r.as_euler(seq, degrees=False)
+        except Exception:
+            # Fallback if matrix is not valid
+            angles = np.zeros(3)
+        euler_angles.append(angles)
+
+    euler_angles = np.array(euler_angles).reshape(*original_shape, 3)
+    return euler_angles
+
+
+def convert_ee6d_to_bridge(pred_actions_20d):
+    """
+    Convert X-VLA ee6d format (20D) to Bridge format (7D).
+
+    X-VLA ee6d format (20D):
+        [0:3] - XYZ position (arm 1)
+        [3:9] - 6D rotation (arm 1)
+        [9]   - Gripper (arm 1)
+        [10:13] - XYZ position (arm 2)
+        [13:19] - 6D rotation (arm 2)
+        [19]  - Gripper (arm 2)
+
+    Bridge format (7D):
+        [0:3] - XYZ position delta
+        [3:6] - RPY rotation delta (roll, pitch, yaw)
+        [6]   - Gripper
+
+    Args:
+        pred_actions_20d: Predicted actions of shape (num_steps, 20)
+
+    Returns:
+        Converted actions of shape (num_steps, 7)
+    """
+    num_steps = pred_actions_20d.shape[0]
+    bridge_actions = np.zeros((num_steps, 7))
+
+    # Copy XYZ position (first 3 dims)
+    bridge_actions[:, :3] = pred_actions_20d[:, :3]
+
+    # Convert 6D rotation to RPY
+    rot6d = pred_actions_20d[:, 3:9]  # Shape: (num_steps, 6)
+    rot_matrices = rotation_6d_to_matrix(rot6d)  # Shape: (num_steps, 3, 3)
+    rpy = rotation_matrix_to_euler(rot_matrices, seq='xyz')  # Shape: (num_steps, 3)
+    bridge_actions[:, 3:6] = rpy
+
+    # Copy gripper (dim 9)
+    bridge_actions[:, 6] = pred_actions_20d[:, 9]
+
+    return bridge_actions
 
 
 def generate_visualizations(images, gt_actions, pred_actions, instruction, output_dir, episode_name):

@@ -1,24 +1,46 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
-echo "Setting up X-VLA playground..."
+# X-VLA Playground Setup
+# Uses uv for hermetic Python and dependency management
 
-# Check if uv is installed
+echo "=========================================="
+echo "X-VLA Playground Setup"
+echo "=========================================="
+
+# Check uv
 if ! command -v uv &> /dev/null; then
-    echo "Error: uv is not installed. Please install it first:"
-    echo "  curl -LsSf https://astral.sh/uv/install.sh | sh"
+    echo "Error: uv not found. Install: curl -LsSf https://astral.sh/uv/install.sh | sh"
     exit 1
 fi
+echo "[OK] uv $(uv --version | head -1)"
 
-# Install dependencies using uv
-echo "Installing dependencies with uv..."
-uv pip install -e .
+# Sync dependencies from lockfile (creates venv, installs Python 3.11)
+echo ""
+echo "Installing dependencies from uv.lock..."
+uv sync
+
+# Verify
+echo ""
+echo "Verifying installation..."
+uv run python -c "
+import torch
+from lerobot.policies.xvla.modeling_xvla import XVLAPolicy
+print(f'  torch:   {torch.__version__}')
+print(f'  CUDA:    {torch.cuda.is_available()}')
+print(f'  X-VLA:   OK')
+"
 
 echo ""
-echo "Setup complete! The lerobot package with xvla extra has been installed."
+echo "=========================================="
+echo "Setup complete!"
+echo "=========================================="
 echo ""
-echo "To verify the installation, you can run:"
-echo "  uv run test-import"
+echo "Usage:"
+echo "  source .venv/bin/activate"
+echo "  uv pip install -e '.[tfrecord]'  # for Bridge dataset"
+echo "  python test_xvla.py --checkpoint lerobot/xvla-widowx --device cuda"
 echo ""
-echo "To download the X-VLA base model:"
-echo "  uv run download-base"
+echo "Note: Default uses CUDA 12.4 wheels. For other CUDA versions:"
+echo "  UV_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cu121 uv sync"
+echo ""

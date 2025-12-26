@@ -3,40 +3,35 @@ requires = ["setuptools>=45", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["test_xvla", "tfrecord_loader"]
+py-modules = ["test_xvla", "bridge_dataset_loader", "visualize_xvla"]
 
 [project]
 name        = "xvla-playground"
 version     = "0.1.0"
-description = "Minimal reproducible env for X-VLA with uv"
+description = "Minimal reproducible env for X-VLA smoke testing"
 readme      = "README.md"
-requires-python = ">=3.9,<3.12"
+requires-python = ">=3.10,<3.12"
 
-# ----------  core dependencies ----------
 dependencies = [
-    "torch>=2.2.0",
-    "torchvision",
-    "lerobot[xvla] @ git+https://github.com/huggingface/lerobot.git",
+    # PyTorch
+    "torch>=2.4.0",
+    "torchvision>=0.19.0",
+    "torchaudio>=2.4.0",
+    # LeRobot with X-VLA (pinned to known working commit)
+    "lerobot[xvla] @ git+https://github.com/huggingface/lerobot.git@12043b3b5cfd104c7d6201992d761fa39576fb5c",
+    # TFRecord support for Bridge dataset
+    "tensorflow>=2.10.0,<2.21.0",
+    # Visualization
     "matplotlib>=3.5.0",
     "pillow>=9.0.0",
 ]
 
-# ----------  CUDA 12 wheel index ----------
-# Using unsafe-best-match to allow fallback to PyPI for newer versions
-[[tool.uv.index]]
-url = "https://download.pytorch.org/whl/cu121"
-explicit = false
-
 [tool.uv]
 index-strategy = "unsafe-best-match"
 
-# ----------  optional sim / eval extras ----------
-[project.optional-dependencies]
-sim = ["libero-py"]          # MuJoCo + LIBERO benchmarks
-dev = ["pytest", "black", "ruff"]
-tfrecord = ["tensorflow>=2.10.0"]  # TFRecord support for Bridge dataset
-
-# ----------  convenient scripts ----------
-# Note: Use these via: uv run <script-name>
-# Or run directly: python test_xvla.py
-
+# PyTorch CUDA 12.4 wheels (default)
+# Override: UV_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cu121 uv sync
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = false

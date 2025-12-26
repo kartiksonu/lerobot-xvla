@@ -44,7 +44,7 @@ def test_imports():
         raise
 
 
-def load_model(checkpoint="lerobot/xvla-base", device="cpu"):
+def load_model(checkpoint="lerobot/xvla-base", device="cpu", domain_id=0):
     """Load the X-VLA model checkpoint."""
     print_section(f"Step 2: Loading Model Checkpoint ({checkpoint})")
 
@@ -74,12 +74,20 @@ def load_model(checkpoint="lerobot/xvla-base", device="cpu"):
             print(f"  - Action mode: {model.config.action_mode}")
             print(f"  - Chunk size: {model.config.chunk_size}")
 
-        # Create preprocessors
-        print("\nCreating preprocessors...")
+        # Create preprocessors with domain_id for dataset-specific normalization
+        print(f"\nCreating preprocessors (domain_id={domain_id})...")
+        preprocessor_overrides = {"device_processor": {"device": str(device)}}
+
+        # Add domain_id override for xvla-base (which has XVLAAddDomainIdProcessorStep)
+        # Domain IDs: 0=Bridge, 1=RT1, 2=Calvin, 3=libero, etc.
+        if "xvla-base" in checkpoint:
+            preprocessor_overrides["xvla_add_domain_id"] = {"domain_id": domain_id}
+            print(f"  Using domain_id={domain_id} for dataset-specific normalization")
+
         preprocess, postprocess = make_pre_post_processors(
             model.config,
             checkpoint,
-            preprocessor_overrides={"device_processor": {"device": str(device)}},
+            preprocessor_overrides=preprocessor_overrides,
         )
         print("✓ Preprocessors created")
 
@@ -162,7 +170,7 @@ def load_tfrecord_sample(tfrecord_path, num_samples=1, max_steps=None):
 
     try:
         print(f"Loading TFRecord dataset: {tfrecord_path}")
-        from tfrecord_loader import BridgeTFRecordDataset
+        from bridge_dataset_loader import BridgeTFRecordDataset
 
         dataset = BridgeTFRecordDataset(tfrecord_path, max_steps=max_steps)
 
@@ -328,16 +336,18 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     images_pil = []  # Store PIL images for visualization
 
     for i, (image_tensor, state_tensor, task) in enumerate(zip(episode_data['images'],
-                                                                 episode_data.get('states', [torch.zeros(7)] * len(episode_data['images'])),
+                                                                 episode_data.get('states', [torch.zeros(8)] * len(episode_data['images'])),  # 8D now (padded from 7D)
                                                                  [episode_data['instruction']] * len(episode_data['images']))):
         # Convert tensor to PIL for visualization
         import torchvision.transforms.functional as TF
         img_pil = TF.to_pil_image(image_tensor)
         images_pil.append(img_pil)
 
-        # Prepare observation for inference (include state!)
+        # Prepare observation for inference
+        # X-VLA expects 2 camera views, duplicate first camera if only one available
         obs = {
             'observation.images.image': image_tensor.unsqueeze(0),
+            'observation.images.image2': image_tensor.unsqueeze(0),  # Duplicate camera view (model expects 2 views)
             'observation.state': state_tensor.unsqueeze(0) if state_tensor.dim() == 1 else state_tensor,
             'task': [task],
         }
@@ -348,91 +358,131 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
             action = model.select_action(preprocessed_obs)
             action = postprocess(action)
 
-        # Extract action tensor
+        # Extract action tensor - keep full 20D for proper conversion
+        # X-VLA ee6d format: [xyz(3), rot6d(6), gripper(1), xyz2(3), rot6d2(6), gripper2(1)] = 20D
         if isinstance(action, dict) and 'action' in action:
-            pred_actions.append(action['action'].squeeze().cpu().numpy())
+            action_full = action['action'].squeeze().cpu().numpy()
+            pred_actions.append(action_full)  # Keep full 20D
         elif isinstance(action, torch.Tensor):
-            pred_actions.append(action.squeeze().cpu().numpy())
+            action_full = action.squeeze().cpu().numpy()
+            pred_actions.append(action_full)  # Keep full 20D
 
         if (i + 1) % 5 == 0:
             print(f"  Processed {i + 1}/{len(episode_data['images'])} steps")
 
     # Convert to numpy arrays
-    pred_actions = np.array(pred_actions)
+    pred_actions_20d = np.array(pred_actions)  # Keep full 20D
     gt_actions = np.array([act.cpu().numpy() if isinstance(act, torch.Tensor) else act
                            for act in episode_data['actions']])
 
-    print(f"\nPredicted actions shape: {pred_actions.shape}")
-    print(f"Ground truth actions shape: {gt_actions.shape}")
+    print(f"\nPredicted actions shape (20D ee6d): {pred_actions_20d.shape}")
+    print(f"Ground truth actions shape (7D Bridge): {gt_actions.shape}")
 
-    # ========== DENORMALIZATION FIX ==========
-    # X-VLA outputs normalized actions - we need to denormalize them!
+    # ========== EE6D TO BRIDGE CONVERSION ==========
+    # X-VLA ee6d format: [xyz(3), rot6d(6), gripper(1), ...] = 20D
+    # Bridge format: [xyz(3), rpy(3), gripper(1)] = 7D
+    #
+    # CRITICAL INSIGHT: X-VLA outputs ABSOLUTE positions, Bridge GT contains DELTA actions!
+    # We need to convert absolute positions to deltas by taking differences.
     print(f"\n{'='*70}")
-    print("Applying Denormalization Fix")
+    print("Converting ee6d (20D) to Bridge format (7D)")
     print('='*70)
 
-    # Check if predictions appear normalized or in different scale
-    pred_7d = pred_actions[:, :7]
-    pred_mean = pred_7d.mean(axis=0)
-    pred_std = pred_7d.std(axis=0)
+    from visualize_xvla import convert_ee6d_to_bridge
+
+    print(f"\nee6d format breakdown (step 0):")
+    print(f"  [0:3]  XYZ position:     {pred_actions_20d[0, :3]}")
+    print(f"  [3:9]  6D rotation:      {pred_actions_20d[0, 3:9]}")
+    print(f"  [9]    Gripper:          {pred_actions_20d[0, 9]:.4f}")
+
+    # Convert 20D ee6d to 7D Bridge format (still absolute positions)
+    pred_actions_abs = convert_ee6d_to_bridge(pred_actions_20d)
+
+    print(f"\nConverted to Bridge format (ABSOLUTE positions):")
+    print(f"  [0:3]  XYZ position:     {pred_actions_abs[0, :3]}")
+    print(f"  [3:6]  RPY rotation:     {pred_actions_abs[0, 3:6]}")
+    print(f"  [6]    Gripper:          {pred_actions_abs[0, 6]:.4f}")
+
+    # ========== ABSOLUTE TO DELTA CONVERSION ==========
+    # X-VLA xvla-widowx outputs ABSOLUTE positions (target EE pose)
+    # Bridge dataset GT contains DELTA actions (relative motion per step)
+    # Convert by taking differences between consecutive predictions
+    print(f"\n{'='*70}")
+    print("Converting ABSOLUTE positions to DELTA actions")
+    print('='*70)
+
+    # Compute deltas for position (indices 0:3)
+    # For step i, delta = pos[i+1] - pos[i], but we want delta at step i
+    # So we use: delta[i] = pos[i] - pos[i-1] for i > 0
+    # For step 0, we assume the model predicts the first target position
+    # which represents the delta from current pose to first target
+
+    pred_actions = np.zeros_like(pred_actions_abs)
+
+    # Position deltas: diff between consecutive absolute positions
+    pred_actions[1:, :3] = np.diff(pred_actions_abs[:, :3], axis=0)
+    # For first step, we don't have a reference - keep it as small value
+    # (This is approximate - in real deployment, we'd use current robot state)
+    pred_actions[0, :3] = pred_actions_abs[0, :3] * 0.01  # Scale down first step
+
+    # Rotation deltas: diff between consecutive RPY angles
+    pred_actions[1:, 3:6] = np.diff(pred_actions_abs[:, 3:6], axis=0)
+    pred_actions[0, 3:6] = pred_actions_abs[0, 3:6] * 0.01
+
+    # Gripper: keep as-is (already in correct format, 0-1 range)
+    pred_actions[:, 6] = pred_actions_abs[:, 6]
+
+    print(f"\nDelta conversion applied:")
+    print(f"  Absolute position mean: {np.abs(pred_actions_abs[:, :3]).mean():.6f}")
+    print(f"  Delta position mean:    {np.abs(pred_actions[:, :3]).mean():.6f}")
+    print(f"  GT delta mean:          {np.abs(gt_actions[:, :3]).mean():.6f}")
+
+    scale_ratio = np.abs(pred_actions[:, :3]).mean() / (np.abs(gt_actions[:, :3]).mean() + 1e-8)
+    print(f"  Scale ratio (Pred/GT):  {scale_ratio:.2f}x")
+
+    # ========== DELTA COMPARISON ==========
+    pred_mean = pred_actions.mean(axis=0)
+    pred_std = pred_actions.std(axis=0)
 
     gt_mean = gt_actions.mean(axis=0)
     gt_std = gt_actions.std(axis=0)
 
-    print(f"\nRaw X-VLA outputs (first 7 dims):")
-    print(f"  Mean: {pred_mean}")
-    print(f"  Std:  {pred_std}")
+    print(f"\nDelta predictions:")
+    print(f"  Mean: {pred_mean[:3]} (position)")
+    print(f"  Std:  {pred_std[:3]}")
 
-    print(f"\nGround truth (Bridge dataset):")
-    print(f"  Mean: {gt_mean}")
-    print(f"  Std:  {gt_std}")
+    print(f"\nGround truth deltas:")
+    print(f"  Mean: {gt_mean[:3]} (position)")
+    print(f"  Std:  {gt_std[:3]}")
 
-    # Check if predictions need rescaling (std mismatch > 2x)
-    std_ratio = gt_std.mean() / pred_std.mean()
-    is_normalized = (std_ratio > 2.0) or (std_ratio < 0.5)
+    # Compute error after delta conversion
+    delta_error = np.linalg.norm(pred_actions - gt_actions, axis=1).mean()
+    print(f"\n📊 Delta Error: {delta_error:.4f}")
 
-    if is_normalized:
-        print(f"\n⚠️  Predictions appear to be in DIFFERENT SCALE!")
-        print(f"   Std ratio (GT/Pred): {std_ratio:.2f}x")
+    # Compute correlation to check if predictions follow GT pattern
+    pos_correlation = np.corrcoef(pred_actions[:, :3].flatten(), gt_actions[:, :3].flatten())[0, 1]
+    print(f"   Position correlation: {pos_correlation:.4f}")
+
+    if pos_correlation > 0.5:
+        print(f"   ✓ Good correlation - model predictions follow GT pattern")
+    elif pos_correlation > 0.2:
+        print(f"   ~ Moderate correlation")
     else:
-        # Still check if z-score normalized (mean ≈ 0, std ≈ 1)
-        is_zscore = (np.abs(pred_mean).mean() < 0.1) and (0.5 < pred_std.mean() < 2.0)
-        if is_zscore:
-            print(f"\n⚠️  Predictions appear Z-SCORE NORMALIZED!")
-            is_normalized = True
+        print(f"   ⚠️ Low correlation - predictions may not align well with GT")
 
-    if is_normalized:
-        print(f"   Applying denormalization using ground truth statistics...")
+    # Check variance ratio
+    variance_ratio = pred_std[:3].mean() / (gt_std[:3].mean() + 1e-8)
+    print(f"   Variance ratio (Pred/GT): {variance_ratio:.2f}x")
 
-        print(f"\nUsing Bridge dataset statistics (from episode):")
-
-        # Denormalize: raw = normalized * std + mean
-        pred_actions_denorm = pred_7d * gt_std + gt_mean
-
-        # Update pred_actions with denormalized values
-        pred_actions_original = pred_actions.copy()
-        pred_actions[:, :7] = pred_actions_denorm
-
-        # Compute error reduction
-        error_before = np.linalg.norm(pred_actions_original[:, :7] - gt_actions, axis=1).mean()
-        error_after = np.linalg.norm(pred_actions_denorm - gt_actions, axis=1).mean()
-        improvement = (error_before - error_after) / error_before * 100 if error_before > 0 else 0
-
-        print(f"\nDenormalization results:")
-        print(f"  Error before: {error_before:.4f}")
-        print(f"  Error after:  {error_after:.4f}")
-        print(f"  Improvement:  {improvement:.1f}%")
-
-        if improvement > 50:
-            print(f"  ✅ Denormalization successful!")
-        else:
-            print(f"  ⚠️  Unexpected result - denormalization may not be correct")
+    if variance_ratio < 0.5:
+        print(f"   ⚠️  Low variance - model may be outputting near-constant actions")
+    elif variance_ratio > 2.0:
+        print(f"   ⚠️  High variance - model predictions are more variable than GT")
     else:
-        print(f"\nℹ️  Predictions do NOT appear normalized")
-        print(f"   Skipping denormalization (predictions may already be in correct space)")
+        print(f"   ✓  Variance is in reasonable range")
 
     print(f"{'='*70}\n")
-    # ========== END DENORMALIZATION FIX ==========
+    # ========== END CONVERSION ==========
 
     # Generate visualizations
     print("Generating plots and GIF...")
@@ -458,35 +508,51 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     print(f"\nOutputs saved to: {output_path}")
 
 
+BRIDGE_BASE_URL = "https://rail.eecs.berkeley.edu/datasets/bridge_release/data/tfds/bridge_dataset/1.0.0/bridge_dataset-train.tfrecord"
+
+
+def get_bridge_tfrecord_url(episode: int) -> str:
+    """Build Bridge dataset TFRecord URL from episode number (0-1023)."""
+    if not 0 <= episode <= 1023:
+        raise ValueError(f"Episode must be 0-1023, got {episode}")
+    return f"{BRIDGE_BASE_URL}-{episode:05d}-of-01024"
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="X-VLA Smoke Test",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Test with default LeRobot dataset
-  python test_xvla.py
+  # Test with Bridge dataset episode 0 (recommended)
+  python test_xvla.py --episode 0
 
-  # Test with Bridge dataset (TFRecord)
-  python test_xvla.py --tfrecord https://rail.eecs.berkeley.edu/datasets/bridge_release/data/tfds/bridge_dataset/1.0.0/bridge_dataset-train.tfrecord-00000-of-01024
+  # Test with specific episode
+  python test_xvla.py --episode 42 --device cuda
 
-  # Test with local TFRecord file
-  python test_xvla.py --tfrecord /path/to/bridge_dataset.tfrecord
+  # Test with custom TFRecord URL
+  python test_xvla.py --tfrecord /path/to/custom.tfrecord
         """
     )
     parser.add_argument(
         "--checkpoint",
-        default="lerobot/xvla-base",
-        help="Model checkpoint to load (default: lerobot/xvla-base)"
+        default="lerobot/xvla-widowx",
+        help="Model checkpoint (default: lerobot/xvla-widowx)"
+    )
+    parser.add_argument(
+        "--episode", "-e",
+        type=int,
+        default=0,
+        help="Bridge dataset episode number 0-1023 (default: 0)"
+    )
+    parser.add_argument(
+        "--tfrecord",
+        help="Custom TFRecord path/URL (overrides --episode)"
     )
     parser.add_argument(
         "--dataset",
         default="lerobot/droid_real_shiny",
-        help="LeRobot dataset to load samples from (default: lerobot/droid_real_shiny). Ignored if --tfrecord is specified."
-    )
-    parser.add_argument(
-        "--tfrecord",
-        help="Path or URL to TFRecord file (e.g., Bridge dataset). If specified, --dataset is ignored."
+        help="LeRobot dataset (ignored if --episode or --tfrecord specified)"
     )
     parser.add_argument(
         "--num-samples",
@@ -511,17 +577,25 @@ Examples:
         default="cuda" if torch.cuda.is_available() else "cpu",
         help="Device to use (default: cuda if available, else cpu)"
     )
+    parser.add_argument(
+        "--domain-id",
+        type=int,
+        default=0,
+        help="Domain ID for dataset-specific normalization (default: 0 for Bridge). "
+             "Values: 0=Bridge, 1=RT1, 2=Calvin, 3=libero, 4=widowx-air, etc."
+    )
 
     args = parser.parse_args()
+
+    # Build TFRecord URL from episode number if not overridden
+    tfrecord_path = args.tfrecord or get_bridge_tfrecord_url(args.episode)
 
     print("\n" + "=" * 60)
     print("  X-VLA SMOKE TEST")
     print("=" * 60)
     print(f"\nCheckpoint: {args.checkpoint}")
-    if args.tfrecord:
-        print(f"TFRecord: {args.tfrecord}")
-    else:
-        print(f"Dataset: {args.dataset}")
+    print(f"Episode: {args.episode}")
+    print(f"TFRecord: {tfrecord_path}")
     print(f"Device: {args.device}")
 
     overall_start = time.time()
@@ -531,24 +605,24 @@ Examples:
         XVLAConfig, XVLAPolicy, make_pre_post_processors = test_imports()
 
         # Step 2: Load model and create preprocessors
-        model, preprocess, postprocess = load_model(args.checkpoint, args.device)
+        model, preprocess, postprocess = load_model(args.checkpoint, args.device, args.domain_id)
 
         # Step 3: Load dataset samples
         samples, dataset = load_dataset_sample(
             args.dataset,
             args.num_samples,
-            tfrecord_path=args.tfrecord,
+            tfrecord_path=tfrecord_path,
             max_steps=args.max_steps
         )
 
         # Step 4: Run inference
         action = run_inference(model, preprocess, postprocess, samples)
 
-        # Step 5: Generate visualizations (if multiple steps and TFRecord with episode data)
-        if args.tfrecord and dataset and hasattr(dataset, 'episode_data') and dataset.episode_data:
+        # Step 5: Generate visualizations
+        if dataset and hasattr(dataset, 'episode_data') and dataset.episode_data:
             generate_episode_visualizations(
                 model, preprocess, postprocess, dataset,
-                args.output_dir, args.tfrecord
+                args.output_dir, tfrecord_path
             )
 
         # Success summary

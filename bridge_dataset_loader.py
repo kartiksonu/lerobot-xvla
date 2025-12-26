@@ -155,8 +155,13 @@ class BridgeTFRecordDataset:
                     img_tensor = img_tensor.permute(2, 0, 1)  # HWC -> CHW
                 images.append(img_tensor)
 
-            # Convert states to tensors
-            states = [torch.from_numpy(state.numpy()).float() for state in states_raw]
+            # Convert states to tensors and pad from 7D to 8D (X-VLA expects 8D)
+            states = []
+            for state in states_raw:
+                state_7d = torch.from_numpy(state.numpy()).float()
+                # Pad to 8D by adding zero (X-VLA config expects observation.state: shape=(8,))
+                state_8d = torch.cat([state_7d, torch.zeros(1)], dim=0)
+                states.append(state_8d)
 
             # Convert actions to tensors
             actions = [torch.from_numpy(act.numpy()).float() for act in actions_raw]

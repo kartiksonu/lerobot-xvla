@@ -13,9 +13,13 @@ dependencies = [
 ]
 
 # ----------  CUDA 12 wheel index ----------
+# Using unsafe-best-match to allow fallback to PyPI for newer versions
 [[tool.uv.index]]
 url = "https://download.pytorch.org/whl/cu121"
 explicit = false
+
+[tool.uv]
+index-strategy = "unsafe-best-match"
 
 # ----------  optional sim / eval extras ----------
 [project.optional-dependencies]

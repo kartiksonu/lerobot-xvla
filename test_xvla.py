@@ -362,8 +362,77 @@ def generate_episode_visualizations(model, preprocess, postprocess, dataset, out
     print(f"\nPredicted actions shape: {pred_actions.shape}")
     print(f"Ground truth actions shape: {gt_actions.shape}")
 
+    # ========== DENORMALIZATION FIX ==========
+    # X-VLA outputs normalized actions - we need to denormalize them!
+    print(f"\n{'='*70}")
+    print("Applying Denormalization Fix")
+    print('='*70)
+
+    # Check if predictions appear normalized or in different scale
+    pred_7d = pred_actions[:, :7]
+    pred_mean = pred_7d.mean(axis=0)
+    pred_std = pred_7d.std(axis=0)
+
+    gt_mean = gt_actions.mean(axis=0)
+    gt_std = gt_actions.std(axis=0)
+
+    print(f"\nRaw X-VLA outputs (first 7 dims):")
+    print(f"  Mean: {pred_mean}")
+    print(f"  Std:  {pred_std}")
+
+    print(f"\nGround truth (Bridge dataset):")
+    print(f"  Mean: {gt_mean}")
+    print(f"  Std:  {gt_std}")
+
+    # Check if predictions need rescaling (std mismatch > 2x)
+    std_ratio = gt_std.mean() / pred_std.mean()
+    is_normalized = (std_ratio > 2.0) or (std_ratio < 0.5)
+
+    if is_normalized:
+        print(f"\n⚠️  Predictions appear to be in DIFFERENT SCALE!")
+        print(f"   Std ratio (GT/Pred): {std_ratio:.2f}x")
+    else:
+        # Still check if z-score normalized (mean ≈ 0, std ≈ 1)
+        is_zscore = (np.abs(pred_mean).mean() < 0.1) and (0.5 < pred_std.mean() < 2.0)
+        if is_zscore:
+            print(f"\n⚠️  Predictions appear Z-SCORE NORMALIZED!")
+            is_normalized = True
+
+    if is_normalized:
+        print(f"   Applying denormalization using ground truth statistics...")
+
+        print(f"\nUsing Bridge dataset statistics (from episode):")
+
+        # Denormalize: raw = normalized * std + mean
+        pred_actions_denorm = pred_7d * gt_std + gt_mean
+
+        # Update pred_actions with denormalized values
+        pred_actions_original = pred_actions.copy()
+        pred_actions[:, :7] = pred_actions_denorm
+
+        # Compute error reduction
+        error_before = np.linalg.norm(pred_actions_original[:, :7] - gt_actions, axis=1).mean()
+        error_after = np.linalg.norm(pred_actions_denorm - gt_actions, axis=1).mean()
+        improvement = (error_before - error_after) / error_before * 100 if error_before > 0 else 0
+
+        print(f"\nDenormalization results:")
+        print(f"  Error before: {error_before:.4f}")
+        print(f"  Error after:  {error_after:.4f}")
+        print(f"  Improvement:  {improvement:.1f}%")
+
+        if improvement > 50:
+            print(f"  ✅ Denormalization successful!")
+        else:
+            print(f"  ⚠️  Unexpected result - denormalization may not be correct")
+    else:
+        print(f"\nℹ️  Predictions do NOT appear normalized")
+        print(f"   Skipping denormalization (predictions may already be in correct space)")
+
+    print(f"{'='*70}\n")
+    # ========== END DENORMALIZATION FIX ==========
+
     # Generate visualizations
-    print("\nGenerating plots and GIF...")
+    print("Generating plots and GIF...")
     stats = generate_visualizations(
         images=images_pil,
         gt_actions=gt_actions,

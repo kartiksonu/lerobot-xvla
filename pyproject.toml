@@ -21,6 +21,7 @@ explicit = false
 [project.optional-dependencies]
 sim = ["libero-py"]          # MuJoCo + LIBERO benchmarks
 dev = ["pytest", "black", "ruff"]
+tfrecord = ["tensorflow>=2.10.0"]  # TFRecord support for Bridge dataset
 
 # ----------  convenient scripts ----------
 [project.scripts]

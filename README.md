@@ -45,6 +45,7 @@ This project installs:
 - `pyproject.toml` - Project configuration and dependencies
 - `setup.sh` - Automated setup script
 - `test_xvla.py` - Comprehensive smoke test for X-VLA
+- `tfrecord_loader.py` - TFRecord dataset loader (Bridge dataset support)
 - `.venv/` - Virtual environment (created automatically)
 
 ## Testing the Installation
@@ -82,6 +83,28 @@ The smoke test will:
 
 You should see output within 30 seconds (after initial download).
 
+### Using Bridge Dataset (TFRecord)
+
+To test with the Bridge dataset from Berkeley, first install TensorFlow:
+
+```bash
+uv pip install -e ".[tfrecord]"
+```
+
+Then run the smoke test with the Bridge dataset URL:
+
+```bash
+python test_xvla.py --tfrecord https://rail.eecs.berkeley.edu/datasets/bridge_release/data/tfds/bridge_dataset/1.0.0/bridge_dataset-train.tfrecord-00000-of-01024
+```
+
+Or with a local TFRecord file:
+
+```bash
+python test_xvla.py --tfrecord /path/to/bridge_dataset.tfrecord
+```
+
+The `tfrecord_loader.py` module handles conversion from TFRecord format to LeRobot-compatible format automatically.
+
 ## Optional Dependencies
 
 ### Simulation & Evaluation
@@ -93,6 +116,13 @@ uv pip install -e ".[sim]"
 ```bash
 uv pip install -e ".[dev]"
 ```
+
+### TFRecord Support (for Bridge Dataset)
+```bash
+uv pip install -e ".[tfrecord]"
+```
+
+This installs TensorFlow to enable loading data from TFRecord files, such as the Bridge dataset.
 
 ## Notes
 

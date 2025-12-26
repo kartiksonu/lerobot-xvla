@@ -89,8 +89,11 @@ def load_model(checkpoint="lerobot/xvla-base", device="cpu"):
         raise
 
 
-def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1):
-    """Load sample images and data from a LeRobot dataset."""
+def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1, tfrecord_path=None):
+    """Load sample images and data from a LeRobot dataset or TFRecord file."""
+    if tfrecord_path:
+        return load_tfrecord_sample(tfrecord_path, num_samples)
+
     print_section(f"Step 3: Loading Sample Data from {dataset_repo}")
 
     try:
@@ -148,6 +151,64 @@ def load_dataset_sample(dataset_repo="lerobot/droid_real_shiny", num_samples=1):
         traceback.print_exc()
         print("\nNote: Some datasets may require authentication or may not be available.")
         print("Falling back to synthetic data...")
+        return create_synthetic_sample(), None
+
+
+def load_tfrecord_sample(tfrecord_path, num_samples=1):
+    """Load sample data from a TFRecord file (e.g., Bridge dataset)."""
+    print_section(f"Step 3: Loading Sample Data from TFRecord")
+
+    try:
+        print(f"Loading TFRecord dataset: {tfrecord_path}")
+        from tfrecord_loader import BridgeTFRecordDataset
+
+        dataset = BridgeTFRecordDataset(tfrecord_path)
+
+        # Get a few samples
+        samples = []
+        for i in range(min(num_samples, len(dataset))):
+            sample = dataset[i]
+            samples.append(sample)
+            print(f"  - Loaded sample {i+1}/{num_samples}")
+
+        if not samples:
+            raise ValueError("No samples loaded from TFRecord")
+
+        print(f"✓ Loaded {len(samples)} sample(s)")
+
+        # Print sample info
+        sample = samples[0]
+        print(f"\nSample keys: {list(sample.keys())}")
+
+        # Check for images
+        image_keys = [k for k in sample.keys() if 'image' in k.lower()]
+        if image_keys:
+            print(f"Image keys found: {image_keys}")
+            for img_key in image_keys:
+                if isinstance(sample[img_key], torch.Tensor):
+                    print(f"  - {img_key}: shape {sample[img_key].shape}")
+
+        # Check for task description
+        task_keys = ['task', 'instruction', 'language_instruction']
+        task_key = next((k for k in task_keys if k in sample), None)
+        if task_key:
+            task_value = sample[task_key]
+            if isinstance(task_value, list):
+                task_value = task_value[0] if task_value else "No task"
+            print(f"\nTask description: {task_value}")
+
+        print(f"\nDataset info:")
+        print(f"  - Total frames in TFRecord: {len(dataset)}")
+
+        return samples, dataset
+
+    except Exception as e:
+        print(f"✗ TFRecord loading failed: {e}")
+        import traceback
+        traceback.print_exc()
+        print("\nMake sure tensorflow is installed:")
+        print("  uv pip install tensorflow")
+        print("\nFalling back to synthetic data...")
         return create_synthetic_sample(), None
 
 
@@ -239,7 +300,21 @@ def run_inference(model, preprocess, postprocess, samples):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="X-VLA Smoke Test")
+    parser = argparse.ArgumentParser(
+        description="X-VLA Smoke Test",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  # Test with default LeRobot dataset
+  python test_xvla.py
+
+  # Test with Bridge dataset (TFRecord)
+  python test_xvla.py --tfrecord https://rail.eecs.berkeley.edu/datasets/bridge_release/data/tfds/bridge_dataset/1.0.0/bridge_dataset-train.tfrecord-00000-of-01024
+
+  # Test with local TFRecord file
+  python test_xvla.py --tfrecord /path/to/bridge_dataset.tfrecord
+        """
+    )
     parser.add_argument(
         "--checkpoint",
         default="lerobot/xvla-base",
@@ -248,7 +323,11 @@ def main():
     parser.add_argument(
         "--dataset",
         default="lerobot/droid_real_shiny",
-        help="Dataset to load samples from (default: lerobot/droid_real_shiny)"
+        help="LeRobot dataset to load samples from (default: lerobot/droid_real_shiny). Ignored if --tfrecord is specified."
+    )
+    parser.add_argument(
+        "--tfrecord",
+        help="Path or URL to TFRecord file (e.g., Bridge dataset). If specified, --dataset is ignored."
     )
     parser.add_argument(
         "--num-samples",
@@ -268,7 +347,10 @@ def main():
     print("  X-VLA SMOKE TEST")
     print("=" * 60)
     print(f"\nCheckpoint: {args.checkpoint}")
-    print(f"Dataset: {args.dataset}")
+    if args.tfrecord:
+        print(f"TFRecord: {args.tfrecord}")
+    else:
+        print(f"Dataset: {args.dataset}")
     print(f"Device: {args.device}")
 
     overall_start = time.time()
@@ -281,7 +363,11 @@ def main():
         model, preprocess, postprocess = load_model(args.checkpoint, args.device)
 
         # Step 3: Load dataset samples
-        samples, dataset = load_dataset_sample(args.dataset, args.num_samples)
+        samples, dataset = load_dataset_sample(
+            args.dataset,
+            args.num_samples,
+            tfrecord_path=args.tfrecord
+        )
 
         # Step 4: Run inference
         action = run_inference(model, preprocess, postprocess, samples)

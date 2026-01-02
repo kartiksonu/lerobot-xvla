@@ -79,3 +79,5 @@ models/
 
 # Generated output
 smoke_test_output/
+smoke_test_output_lerobot/
+plots_temp/

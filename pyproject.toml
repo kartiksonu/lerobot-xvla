@@ -10,15 +10,12 @@ name        = "xvla-playground"
 version     = "0.1.0"
 description = "Minimal reproducible env for X-VLA smoke testing"
 readme      = "README.md"
-requires-python = ">=3.10,<3.12"
+requires-python = ">=3.10,<3.13"
 
 dependencies = [
-    # PyTorch
-    "torch>=2.4.0",
-    "torchvision>=0.19.0",
-    "torchaudio>=2.4.0",
-    # LeRobot with X-VLA (pinned to known working commit)
-    "lerobot[xvla] @ git+https://github.com/huggingface/lerobot.git@12043b3b5cfd104c7d6201992d761fa39576fb5c",
+    # PyTorch: Use system installation (Jetson Thor has 2.9.1+cu130)
+    # LeRobot with X-VLA (use local install)
+    "lerobot[xvla] @ file:///home/thor/lerobot",
     # TFRecord support for Bridge dataset
     "tensorflow>=2.10.0,<2.21.0",
     # Visualization
@@ -35,12 +32,7 @@ dev = [
 [tool.uv]
 index-strategy = "unsafe-best-match"
 
-# PyTorch CUDA 12.4 wheels (default)
-# Override: UV_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cu121 uv sync
-[[tool.uv.index]]
-name = "pytorch-cu124"
-url = "https://download.pytorch.org/whl/cu124"
-explicit = false
+# Jetson Thor: Use system PyTorch (2.9.1+cu130), no PyPI torch index needed
 
 [tool.ruff]
 target-version = "py311"
